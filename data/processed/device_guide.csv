@@ -1,13 +1,13 @@
 tier,suite,family,security_tier,nist_level,basis,device_compute_s,handshake_s,device_ram_bytes,ram_budget_bytes,code_bytes,radio_mj,cpu_mj,energy_mj,success_rate,kem_only_fits,verdict,reason
-Tier 1 - constrained sensor,ML-KEM-512 / ML-DSA-44,pqc,L1-128,1,pqm4 Cortex-M4 @ 24 MHz,0.627835,3.9936,22828,5120,37052,40.9843,4.52041,45.5047,1,True,no,fails: RAM
-Tier 1 - constrained sensor,ML-KEM-768 / ML-DSA-65,pqc,L3-192,3,pqm4 Cortex-M4 @ 24 MHz,1.16586,5.85072,32016,5120,36364,57.0331,8.3942,65.4273,1,False,no,fails: RAM
+Tier 1 - constrained sensor,ML-KEM-512 / ML-DSA-44,pqc,L1-128,1,pqm4 Cortex-M4 @ 24 MHz,0.627835,3.99359,22828,5120,37052,40.9843,4.52041,45.5047,1,True,no,fails: RAM
+Tier 1 - constrained sensor,ML-KEM-768 / ML-DSA-65,pqc,L3-192,3,pqm4 Cortex-M4 @ 24 MHz,1.16586,5.85126,32016,5120,36364,57.0331,8.3942,65.4273,1,False,no,fails: RAM
 Tier 1 - constrained sensor,X25519+ML-KEM-768 / ML-DSA-65,hybrid,L3-192,3,,,,,,,,,,,,n/a,no Cortex-M4 data (pqm4 covers ML-KEM/ML-DSA only)
-Tier 1 - constrained sensor,ML-KEM-1024 / ML-DSA-87,pqc,L5-256,5,pqm4 Cortex-M4 @ 24 MHz,1.6753,8.12644,42364,5120,37484,78.6859,12.0622,90.7481,1,False,no,fails: RAM
-Tier 2 - mid-range device,ML-KEM-512 / ML-DSA-44,pqc,L1-128,1,pqm4 Cortex-M4 @ 64 MHz,0.112144,3.47791,62624,131072,35440,40.9843,2.15317,43.1375,1,True,fits,all checks pass
-Tier 2 - mid-range device,ML-KEM-768 / ML-DSA-65,pqc,L3-192,3,pqm4 Cortex-M4 @ 64 MHz,0.18256,4.86742,94332,131072,35344,57.0331,3.50514,60.5383,1,True,fits,all checks pass
+Tier 1 - constrained sensor,ML-KEM-1024 / ML-DSA-87,pqc,L5-256,5,pqm4 Cortex-M4 @ 24 MHz,1.6753,8.12713,42364,5120,37484,78.6859,12.0622,90.7481,1,False,no,fails: RAM
+Tier 2 - mid-range device,ML-KEM-512 / ML-DSA-44,pqc,L1-128,1,pqm4 Cortex-M4 @ 64 MHz,0.112144,3.4779,62624,131072,35440,40.9843,2.15317,43.1375,1,True,fits,all checks pass
+Tier 2 - mid-range device,ML-KEM-768 / ML-DSA-65,pqc,L3-192,3,pqm4 Cortex-M4 @ 64 MHz,0.18256,4.86796,94332,131072,35344,57.0331,3.50514,60.5383,1,True,fits,all checks pass
 Tier 2 - mid-range device,X25519+ML-KEM-768 / ML-DSA-65,hybrid,L3-192,3,,,,,,,,,,,,n/a,no Cortex-M4 data (pqm4 covers ML-KEM/ML-DSA only)
-Tier 2 - mid-range device,ML-KEM-1024 / ML-DSA-87,pqc,L5-256,5,pqm4 Cortex-M4 @ 64 MHz,0.271331,6.72246,142272,131072,36416,78.6859,5.20955,83.8955,1,True,no,fails: RAM
-Tier 3 - edge gateway,ML-KEM-512 / ML-DSA-44,pqc,L1-128,1,measured on this machine,0.000431631,0.000917957,17808,5.36871e+08,0,0,0,0,1,False,no,fails: security level
-Tier 3 - edge gateway,ML-KEM-768 / ML-DSA-65,pqc,L3-192,3,measured on this machine,0.000554874,0.00116214,25460,5.36871e+08,0,0,0,0,1,True,fits,all checks pass
-Tier 3 - edge gateway,X25519+ML-KEM-768 / ML-DSA-65,hybrid,L3-192,3,measured on this machine,0.00082558,0.00164591,25524,5.36871e+08,0,0,0,0,1,True,fits,all checks pass
-Tier 3 - edge gateway,ML-KEM-1024 / ML-DSA-87,pqc,L5-256,5,measured on this machine,0.000777554,0.00160602,34380,5.36871e+08,0,0,0,0,1,True,fits,all checks pass
+Tier 2 - mid-range device,ML-KEM-1024 / ML-DSA-87,pqc,L5-256,5,pqm4 Cortex-M4 @ 64 MHz,0.271331,6.72316,142272,131072,36416,78.6859,5.20955,83.8955,1,True,no,fails: RAM
+Tier 3 - edge gateway,ML-KEM-512 / ML-DSA-44,pqc,L1-128,1,measured on this machine,0.000440493,0.000919144,17808,5.36871e+08,0,0,0,0,1,False,no,fails: security level
+Tier 3 - edge gateway,ML-KEM-768 / ML-DSA-65,pqc,L3-192,3,measured on this machine,0.000975591,0.00212063,25460,5.36871e+08,0,0,0,0,1,True,fits,all checks pass
+Tier 3 - edge gateway,X25519+ML-KEM-768 / ML-DSA-65,hybrid,L3-192,3,measured on this machine,0.00143457,0.0030724,25524,5.36871e+08,0,0,0,0,1,True,fits,all checks pass
+Tier 3 - edge gateway,ML-KEM-1024 / ML-DSA-87,pqc,L5-256,5,measured on this machine,0.00129047,0.0028112,34380,5.36871e+08,0,0,0,0,1,True,fits,all checks pass

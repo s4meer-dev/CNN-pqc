@@ -92,6 +92,7 @@ def provision(suite: Suite) -> Credentials:
 class HandshakeResult:
     suite: str
     flights: dict[str, int]  # flight label -> bytes on the wire (application layer)
+    parts: dict[str, dict[str, int]] = field(default_factory=dict)  # flight label -> named field sizes
     device_ns: dict[str, int] = field(default_factory=dict)
     gateway_ns: dict[str, int] = field(default_factory=dict)
     payload_ok: bool = False
@@ -130,6 +131,7 @@ def run_handshake(suite: Suite, creds: Credentials, sensor_payload: bytes) -> Ha
     # F1 device -> gateway
     f1 = os.urandom(NONCE_BYTES) + b"\x00\x01"
     res.flights["F1 hello"] = len(f1)
+    res.parts["F1 hello"] = {"nonce": NONCE_BYTES, "suite id": SUITE_ID_BYTES}
 
     # Gateway: key share + authenticate
     if creds.static_kem is not None:
@@ -140,6 +142,8 @@ def run_handshake(suite: Suite, creds: Credentials, sensor_payload: bytes) -> Ha
     transcript = f1 + os.urandom(NONCE_BYTES) + kem_pk + gw_cert
     sig_g = _timed(gw, "sign", lambda: sig.sign(creds.gateway.secret_key, transcript))
     res.flights["F2 gateway auth"] = len(transcript) - len(f1) + len(sig_g)
+    res.parts["F2 gateway auth"] = {"nonce": NONCE_BYTES, "key-share public key": len(kem_pk),
+                                    "certificate": len(gw_cert), "signature": len(sig_g)}
 
     # Device: authenticate gateway, encapsulate, authenticate itself, encrypt data
     gcert = creds.gateway.cert
@@ -155,6 +159,8 @@ def run_handshake(suite: Suite, creds: Credentials, sensor_payload: bytes) -> Ha
     nonce = os.urandom(GCM_NONCE_BYTES)
     enc = _timed(dev, "kdf_aead", lambda: AESGCM(key_d).encrypt(nonce, sensor_payload, transcript2))
     res.flights["F3 device auth + data"] = len(ct) + len(dev_cert) + len(sig_d) + len(nonce) + len(enc)
+    res.parts["F3 device auth + data"] = {"key-share ciphertext": len(ct), "certificate": len(dev_cert),
+                                          "signature": len(sig_d), "encrypted reading": len(nonce) + len(enc)}
 
     # Gateway: authenticate device, decapsulate, decrypt
     dcert = creds.device.cert

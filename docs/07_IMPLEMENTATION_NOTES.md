@@ -101,7 +101,13 @@ Reasons: Cooja needs a Linux GUI/Java toolchain and many minutes per run, which 
 
 ---
 
-## 6. Where Things Live
+## 6. Live View
+
+`python -m pqc_iot live` opens a local page (127.0.0.1:8765) built from the study's own CSV/JSON results. Each **Run** performs a real handshake with real keys and signatures, then replays the simulator's frame-by-frame trace on a canvas: every 802.15.4 frame, lost frame, MAC retry and CoAP resend is drawn at its recorded time. Tracing only records events and never draws from the RNG, so traced runs give the same numbers as the benchmark. `--export DIR` writes a static copy with pre-recorded runs for sharing.
+
+---
+
+## 7. Where Things Live
 
 | Path | What it is |
 | :--- | :--- |
@@ -112,4 +118,5 @@ Reasons: Cooja needs a Linux GUI/Java toolchain and many minutes per run, which 
 | `src/pqc_iot/network_sim/` | 802.15.4 / 6LoWPAN / CoAP simulator |
 | `src/pqc_iot/benchmark/` | Runner, timing, guide, figures, report |
 | `scripts/fetch_pqm4.py` | Refreshes the pinned pqm4 reference data |
-| `tests/` | 115 tests, 97 % line coverage (crypto, network, handshake, pipeline, CLI) |
+| `src/pqc_iot/live/` | Live view: `python -m pqc_iot live` races two handshakes frame by frame in the browser |
+| `tests/` | 139 tests, 96 % line coverage (crypto, network, handshake, pipeline, CLI, live view) |

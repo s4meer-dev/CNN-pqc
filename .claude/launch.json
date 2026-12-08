@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pqc-live",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "pqc_iot", "live", "--no-browser", "--port", "8765"],
+      "port": 8765
+    }
+  ]
+}

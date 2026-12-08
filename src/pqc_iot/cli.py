@@ -1,4 +1,4 @@
-"""Command line:  python -m pqc_iot {run, demo, list}"""
+"""Command line:  python -m pqc_iot {run, demo, live, list}"""
 
 from __future__ import annotations
 
@@ -6,6 +6,8 @@ import argparse
 import logging
 import os
 import sys
+import webbrowser
+from pathlib import Path
 
 import numpy as np
 
@@ -46,6 +48,28 @@ def _cmd_demo(args: argparse.Namespace) -> int:
     return 0 if net.success else 1
 
 
+def _cmd_live(args: argparse.Namespace) -> int:
+    from pqc_iot.live.server import export_site, serve  # noqa: PLC0415 - only this command needs it
+
+    backend = resolve_backend(args.backend)
+    if args.export:
+        page = export_site(Path(args.root), Path(args.export), backend)
+        print(f"Static live view written to {page.parent} (open {page.name} through any web server)")
+        return 0
+    server = serve(Path(args.root), backend, args.host, args.port)
+    url = f"http://{args.host}:{server.server_address[1]}/"
+    print(f"Live view at {url}  (PQC backend: {backend}; press Ctrl+C to stop)")
+    if not args.no_browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("Stopped.")
+    finally:
+        server.server_close()
+    return 0
+
+
 def _cmd_list(args: argparse.Namespace) -> int:
     print(f"PQC backends: pqcrypto (PQClean) yes | liboqs {'yes' if liboqs_available() else 'no'}"
           f" | auto -> {resolve_backend('auto')}")
@@ -75,6 +99,15 @@ def build_parser() -> argparse.ArgumentParser:
     demo.add_argument("--backend", choices=["auto", "pqcrypto", "liboqs"], default="auto")
     demo.set_defaults(func=_cmd_demo)
 
+    live = sub.add_parser("live", help="open the live simulation view in your browser")
+    live.add_argument("--port", type=int, default=8765)
+    live.add_argument("--host", default="127.0.0.1", help="interface to listen on (default: this computer only)")
+    live.add_argument("--backend", choices=["auto", "pqcrypto", "liboqs"], default="auto")
+    live.add_argument("--root", default=".", help="folder holding data/processed from `run`")
+    live.add_argument("--no-browser", action="store_true", help="do not open a browser tab")
+    live.add_argument("--export", metavar="DIR", help="write a static copy of the page to DIR instead of serving")
+    live.set_defaults(func=_cmd_live)
+
     sub.add_parser("list", help="show algorithms and available backends").set_defaults(func=_cmd_list)
     return p
 
@@ -84,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
-    except (ConfigError, KeyError, ValueError, BackendUnavailable, HandshakeError, FileNotFoundError) as exc:
+    except (ConfigError, KeyError, ValueError, BackendUnavailable, HandshakeError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

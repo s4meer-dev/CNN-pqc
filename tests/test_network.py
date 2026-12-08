@@ -3,7 +3,8 @@
 import numpy as np
 import pytest
 
-from pqc_iot.network_sim import LinkProfile, coap_blocks, fragment, message_datagrams, simulate_handshake
+from pqc_iot.network_sim import (LinkProfile, Trace, coap_blocks, fragment, message_datagrams,
+                                 simulate_handshake)
 from pqc_iot.network_sim.stack import (FRAG1_HEADER, FRAGN_HEADER, IPHC_UDP_COMPRESSED, IPV6_UDP_UNCOMPRESSED,
                                        MAX_DATAGRAM_PAYLOAD, FrameFormat)
 
@@ -117,3 +118,39 @@ def test_slower_radio_takes_longer():
     fast = simulate_handshake(flights, LinkProfile("f"), np.random.default_rng(9))
     slow = simulate_handshake(flights, LinkProfile("s", bitrate_bps=50_000), np.random.default_rng(9))
     assert slow.time_s > 4 * fast.time_s
+
+
+def _traced(flights, link, seed):
+    trace = Trace([], [], [])
+    return simulate_handshake(flights, link, np.random.default_rng(seed), trace=trace), trace
+
+
+def test_tracing_never_changes_the_result():
+    flights = [(34, True), (7000, False), (7028, True)]
+    for loss in (0.0, 0.1, 0.3):
+        link = LinkProfile("x", hops=3, frame_loss=loss)
+        plain = simulate_handshake(flights, link, np.random.default_rng(5))
+        traced, trace = _traced(flights, link, 5)
+        assert traced == plain
+        assert len(trace.frames) == traced.frames_on_air
+
+
+def test_trace_follows_the_route_and_the_clock():
+    flights = [(34, True), (7000, False)]
+    res, trace = _traced(flights, LinkProfile("x", hops=3), 2)
+    hello = [f for f in trace.frames if f.flight == 0 and not f.coap_ack]
+    reply = [f for f in trace.frames if f.flight == 1 and not f.coap_ack]
+    assert [(f.from_node, f.to_node) for f in hello] == [(0, 1), (1, 2), (2, 3)]  # device -> gateway
+    assert reply[0].from_node == 3 and reply[-1].to_node == 0  # gateway -> device
+    starts = [f.tx_start_us for f in trace.frames]
+    assert starts == sorted(starts) and all(f.tx_end_us > f.tx_start_us for f in trace.frames)
+    assert trace.frames[-1].tx_end_us <= res.time_s * 1e6 + 1e-6
+    assert [round(a) for a, _, _ in trace.flight_spans] == [0, round(trace.flight_spans[0][1])]
+    assert all(ok for _, _, ok in trace.flight_spans)
+
+
+def test_trace_records_coap_retries_on_a_bad_link():
+    res, trace = _traced([(5000, True)], LinkProfile("x", 3, 0.4), 0)
+    assert trace.retries and any(not f.delivered for f in trace.frames)
+    assert all(r.resend_at_us > r.failed_at_us for r in trace.retries)
+    assert trace.flight_spans[-1][2] == res.success

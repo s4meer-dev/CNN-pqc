@@ -17,6 +17,7 @@ These shift absolute numbers but not the classical-vs-PQC ordering.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import NamedTuple
 
 import numpy as np
 
@@ -76,6 +77,36 @@ class _Energy:
         return (self.tx_us * TX_POWER_W + self.rx_us * RX_POWER_W) / 1e6
 
 
+class FrameEvent(NamedTuple):
+    """One transmission attempt of one radio frame on one hop (times in microseconds from the start)."""
+
+    tx_start_us: float
+    tx_end_us: float
+    from_node: int  # 0 = device, hops = gateway
+    to_node: int
+    psdu: int
+    delivered: bool
+    flight: int
+    coap_ack: bool  # False = data fragment, True = part of a CoAP ACK datagram
+
+
+class RetryEvent(NamedTuple):
+    """A CoAP message attempt failed; it is resent once its ACK timer expires."""
+
+    failed_at_us: float
+    resend_at_us: float
+    flight: int
+
+
+@dataclass
+class Trace:
+    """Optional frame-level record of one simulated handshake, for replay and visualisation."""
+
+    frames: list[FrameEvent]
+    retries: list[RetryEvent]
+    flight_spans: list[tuple[float, float, bool]]  # (start_us, end_us, delivered) per flight
+
+
 @dataclass
 class NetResult:
     success: bool
@@ -91,8 +122,19 @@ class _Sim:
         self.link, self.rng, self.fmt = link, rng, fmt
         self.frames_on_air = 0
         self.device = _Energy()
+        self.trace: Trace | None = None
+        self.cursor_us = 0.0  # absolute start of the next frame attempt (tracing only)
+        self.flight = 0
+        self.coap_ack = False
 
-    def _frame(self, psdu: int, sender_is_device: bool, receiver_is_device: bool) -> tuple[bool, float]:
+    def _record(self, nodes: tuple[int, int], psdu: int, tx_end: float, air: float, delivered: bool) -> None:
+        if self.trace is not None:
+            end = self.cursor_us + tx_end
+            self.trace.frames.append(FrameEvent(end - air, end, nodes[0], nodes[1], psdu, delivered,
+                                                self.flight, self.coap_ack))
+
+    def _frame(self, psdu: int, sender_is_device: bool, receiver_is_device: bool,
+               nodes: tuple[int, int] = (0, 1)) -> tuple[bool, float]:
         link, s = self.link, self.link.scale
         t = 0.0
         for _ in range(MAX_FRAME_RETRIES + 1):
@@ -100,11 +142,13 @@ class _Sim:
             air = link.airtime_us(psdu)
             t += backoff + (CCA_US + TURNAROUND_US) * s + air
             self.frames_on_air += 1
+            tx_end = t
             if sender_is_device:
                 self.device.tx_frames += 1
                 self.device.tx_us += air
                 self.device.rx_us += CCA_US * s
             if self.rng.random() >= link.frame_loss:
+                self._record(nodes, psdu, tx_end, air, True)
                 ack = TURNAROUND_US * s + link.airtime_us(ACK_PSDU)
                 gap = SIFS_US if psdu <= MAX_SIFS_FRAME else LIFS_US
                 t += ack + gap * s
@@ -113,10 +157,13 @@ class _Sim:
                 if receiver_is_device:
                     self.device.rx_us += air
                     self.device.tx_us += link.airtime_us(ACK_PSDU)
+                self.cursor_us += t
                 return True, t
+            self._record(nodes, psdu, tx_end, air, False)
             t += ACK_WAIT_US * s
             if sender_is_device:
                 self.device.rx_us += ACK_WAIT_US * s
+        self.cursor_us += t
         return False, t
 
     def _datagram(self, dgram: Datagram, upstream: bool) -> tuple[bool, float]:
@@ -126,25 +173,33 @@ class _Sim:
         for hop in range(hops):
             sender_dev = upstream and hop == 0
             receiver_dev = (not upstream) and hop == hops - 1
+            nodes = (hop, hop + 1) if upstream else (hops - hop, hops - hop - 1)
             for psdu in dgram.psdu_sizes(self.fmt):
-                ok, t = self._frame(psdu, sender_dev, receiver_dev)
+                ok, t = self._frame(psdu, sender_dev, receiver_dev, nodes)
                 total += t
                 if not ok:
                     return False, total
         return True, total
 
-    def message(self, app_bytes: int, upstream: bool, block_size: int) -> tuple[bool, float]:
+    def message(self, app_bytes: int, upstream: bool, block_size: int, start_us: float = 0.0) -> tuple[bool, float]:
         elapsed = 0.0
         for request, ack in message_datagrams(app_bytes, block_size, self.fmt):
             delivered = False
             for attempt in range(COAP_MAX_RETRANSMIT + 1):
+                self.cursor_us = start_us + elapsed
+                self.coap_ack = False
                 ok, t_req = self._datagram(request, upstream)
+                self.coap_ack = True
                 ok_ack, t_ack = self._datagram(ack, not upstream) if ok else (False, 0.0)
                 if ok and ok_ack:
                     elapsed += t_req + t_ack
                     delivered = True
                     break
                 timeout = COAP_ACK_TIMEOUT_S * 1e6 * self.rng.uniform(1.0, COAP_ACK_RANDOM_FACTOR) * 2 ** attempt
+                if self.trace is not None:
+                    failed_at = start_us + elapsed + t_req + t_ack
+                    self.trace.retries.append(RetryEvent(failed_at, start_us + elapsed + max(timeout, t_req + t_ack),
+                                                         self.flight))
                 elapsed += max(timeout, t_req + t_ack)
             if not delivered:
                 return False, elapsed
@@ -152,15 +207,24 @@ class _Sim:
 
 
 def simulate_handshake(flights: list[tuple[int, bool]], link: LinkProfile, rng: np.random.Generator,
-                       block_size: int = 1024, fmt: FrameFormat = DEFAULT_FORMAT) -> NetResult:
-    """Simulate a sequence of (app_bytes, sent_by_device) flights; returns network-only cost."""
+                       block_size: int = 1024, fmt: FrameFormat = DEFAULT_FORMAT,
+                       trace: Trace | None = None) -> NetResult:
+    """Simulate a sequence of (app_bytes, sent_by_device) flights; returns network-only cost.
+
+    Pass an empty ``Trace`` to also record every frame attempt; tracing never touches ``rng``,
+    so results are identical with or without it.
+    """
     app_bytes = sum(size for size, _ in flights)
     if link.ideal:
         return NetResult(True, 0.0, 0, 0, 0.0, app_bytes)
     sim = _Sim(link, rng, fmt)
+    sim.trace = trace
     elapsed_us = 0.0
-    for size, from_device in flights:
-        ok, t = sim.message(size, from_device, block_size)
+    for index, (size, from_device) in enumerate(flights):
+        sim.flight = index
+        ok, t = sim.message(size, from_device, block_size, elapsed_us)
+        if trace is not None:
+            trace.flight_spans.append((elapsed_us, elapsed_us + t, ok))
         elapsed_us += t
         if not ok:
             return NetResult(False, elapsed_us / 1e6, sim.frames_on_air, sim.device.tx_frames,

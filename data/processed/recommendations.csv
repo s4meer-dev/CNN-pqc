@@ -1,0 +1,4 @@
+tier,example,recommendation,why,alternatives,ram_kib,flash_kib,clock_mhz,link,min_level
+Tier 1 - constrained sensor,soil / temperature mote (RFC 7228 Class 1),ML-KEM-512 key sharing only,no full post-quantum handshake fits (fails: RAM); use ML-KEM for key sharing and authenticate with pre-shared symmetric keys or let the gateway sign,gateway offloading,10,100,24,802154-3hop-2pct,1
+Tier 2 - mid-range device,"smart lock, wearable (Cortex-M4 - nRF52840 / STM32L4 class)",ML-KEM-512 / ML-DSA-44,"fastest suite that fits: 3.48 s handshake, 61.2 KiB RAM, 43.1 mJ device energy",ML-KEM-768 / ML-DSA-65,256,1024,64,802154-3hop-2pct,1
+Tier 3 - edge gateway,"smart camera, Raspberry Pi hub (Linux class)",ML-KEM-768 / ML-DSA-65,"fastest suite that fits: 2.1 ms handshake, 24.9 KiB RAM","ML-KEM-1024 / ML-DSA-87, X25519+ML-KEM-768 / ML-DSA-65",1.04858e+06,8.38861e+06,,ideal,3

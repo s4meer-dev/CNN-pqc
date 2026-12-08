@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from pqc_iot.benchmark.config import load_config
+from pqc_iot.benchmark.config import DeviceTier, load_config
 from pqc_iot.benchmark.env import collect
 from pqc_iot.benchmark.guide import build_guide
 from pqc_iot.benchmark.handshake_bench import run_handshakes
@@ -59,6 +59,13 @@ def summarize_network(trials: pd.DataFrame) -> pd.DataFrame:
     return every.join(times, how="left").reset_index()  # cells with no completed handshake get NaN times
 
 
+def recommendation_table(recs: list[dict], tiers: tuple[DeviceTier, ...]) -> pd.DataFrame:
+    """One row per device tier: its hardware budget next to the recommended suite."""
+    specs = {t.name: {"ram_kib": t.ram_kib, "flash_kib": t.flash_kib, "clock_mhz": t.clock_mhz,
+                      "link": t.link, "min_level": t.min_level} for t in tiers}
+    return pd.DataFrame([{**rec, **specs[rec["tier"]]} for rec in recs])
+
+
 def _save(df: pd.DataFrame, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(path, index=False, float_format="%.6g")
@@ -105,6 +112,7 @@ def run_experiment(config_path: str | Path, root: str | Path = ".", backend: str
     _stage("Device-tier selection guide")
     guide, recs = build_guide(sizes_df, hs_summary, conn, cfg.devices)
     _save(guide, processed / "device_guide.csv")
+    _save(recommendation_table(recs, cfg.devices.tiers), processed / "recommendations.csv")
     for rec in recs:
         log.info("  %-28s -> %s", rec["tier"], rec["recommendation"])
 

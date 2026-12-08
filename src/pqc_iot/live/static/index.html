@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PQC IoT Live</title>
+<meta name="claude:search" content="A live simulation of classical and post-quantum cryptographic handshakes racing across a simulated IEEE 802.15.4 IoT radio mesh, frame by frame. Pick two algorithm suites and a network, then watch packets, losses and retransmissions, with measured results for key sizes, compute time, connection time, radio loss and device fit below. Clean white research-graphics look with blue, orange and green series.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Spectral:wght@500;600&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <p class="kicker" id="source">Loading the study's results…</p>
+    <h1>Post-quantum handshakes are quick to compute, but <span id="h-ratio">much</span> larger, and on an IoT radio the size is what you wait for</h1>
+    <p class="lede">Each run below is a real handshake, with real keys and signatures, carried frame by frame across a simulated IEEE 802.15.4 mesh. Every figure on this page comes from the study's own measurements.</p>
+    <div class="figs" id="figs" aria-live="polite"></div>
+  </div>
+</header>
+
+<main>
+<section class="band race-band" aria-labelledby="race-title">
+  <div class="wrap">
+    <div class="row-head">
+      <h2 id="race-title">Race two handshakes</h2>
+      <p class="mode" id="mode"></p>
+    </div>
+    <form class="controls" id="controls" autocomplete="off">
+      <label class="ctl"><span>Lane 1</span><select id="suite-a"></select></label>
+      <label class="ctl"><span>Lane 2</span><select id="suite-b"></select></label>
+      <label class="ctl"><span>Network</span><select id="network"></select></label>
+      <label class="ctl live-only"><span>Hops</span><input id="hops" type="number" min="1" max="6" step="1" value="3"></label>
+      <label class="ctl live-only"><span>Frame loss %</span><input id="loss" type="number" min="0" max="30" step="1" value="2"></label>
+      <label class="ctl live-only"><span>Sensor reading</span><select id="payload"></select></label>
+      <label class="ctl live-only"><span>Seed</span><input id="seed" type="number" min="0" step="1" value="1"></label>
+      <button class="go" id="run" type="submit">Run</button>
+    </form>
+    <p class="error" id="error" role="alert" hidden></p>
+
+    <div class="lanes" id="lanes">
+      <article class="lane" id="lane-0"></article>
+      <article class="lane" id="lane-1"></article>
+    </div>
+
+    <div class="player">
+      <button class="icon" id="play" type="button">Pause</button>
+      <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Simulation time">
+      <span class="clock" id="clock">0 ms</span>
+      <label class="ctl inline"><span>Speed</span>
+        <select id="speed">
+          <option value="fit">Fit to 12 s</option>
+          <option value="0.05">0.05×</option>
+          <option value="0.25">0.25×</option>
+          <option value="1">Real time</option>
+        </select>
+      </label>
+    </div>
+    <p class="legend">
+      <span><i class="dot data"></i>data frame</span>
+      <span><i class="dot ack"></i>CoAP acknowledgement</span>
+      <span><i class="cross"></i>frame lost on the air (the MAC retries it up to 3 times)</span>
+      <span><i class="ring"></i>crypto running on that node</span>
+    </p>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="inside-title">
+  <div class="wrap">
+    <h2 id="inside-title">What the three messages carry</h2>
+    <p class="note">Bytes per message for the two suites in the race, split into their fields.</p>
+    <div class="inside" id="inside"></div>
+    <div class="steps" id="steps"></div>
+  </div>
+</section>
+
+<section class="band alt" aria-labelledby="sizes-title">
+  <div class="wrap">
+    <h2 id="sizes-title">Bytes each algorithm puts on the air</h2>
+    <div class="two">
+      <div><h3>Key sharing: public key + ciphertext</h3><div class="bars" id="kem-sizes"></div></div>
+      <div><h3>Signatures</h3><div class="bars" id="sig-sizes"></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="cpu-title">
+  <div class="wrap">
+    <h2 id="cpu-title">Compute time per operation on this computer</h2>
+    <p class="note" id="cpu-note">Median of repeated runs on a log scale; shorter is faster.</p>
+    <div class="two">
+      <div><h3>Key sharing</h3><div class="scroll"><div class="ops" id="ops-kem"></div></div></div>
+      <div><h3>Signatures</h3><div class="scroll"><div class="ops" id="ops-sig"></div></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" aria-labelledby="conn-title">
+  <div class="wrap">
+    <div class="row-head">
+      <h2 id="conn-title">Time to a secure session</h2>
+      <div class="tabs" id="profile-tabs" role="tablist" aria-label="Network"></div>
+    </div>
+    <p class="note">Median over the study's simulated trials with a 64-byte sensor reading: crypto compute plus radio time.</p>
+    <div class="bars" id="conn"></div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="loss-title">
+  <div class="wrap">
+    <h2 id="loss-title">When the radio gets worse</h2>
+    <p class="note" id="loss-note"></p>
+    <div class="two">
+      <div><h3>Median connection time</h3><div class="fig" id="loss-time"></div></div>
+      <div><h3 id="done-title">Handshakes completed</h3><div class="fig" id="loss-done"></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" aria-labelledby="guide-title">
+  <div class="wrap">
+    <h2 id="guide-title">Which device can run which handshake</h2>
+    <p class="note">Microcontroller tiers use measurements from a real ARM Cortex-M4 (pqm4). A suite fits when RAM, flash, time, delivery and security level all pass.</p>
+    <div class="tiers" id="tiers"></div>
+  </div>
+</section>
+</main>
+
+<footer class="band foot">
+  <div class="wrap">
+    <p id="env"></p>
+    <p>Run it yourself: <code>python -m pqc_iot run</code> measures everything, then <code>python -m pqc_iot live</code> opens this page with live crypto. Source and full report: <a href="https://github.com/s4meer-dev/CNN-pqc">github.com/s4meer-dev/CNN-pqc</a>.</p>
+  </div>
+</footer>
+
+<script src="race.js"></script>
+<script src="charts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
