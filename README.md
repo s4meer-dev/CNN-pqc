@@ -26,7 +26,7 @@ Full report: **[results/REPORT.md](results/REPORT.md)**. Numbers below are for t
 | :--- | ---: | ---: | :--- |
 | Bytes per handshake | 706 B | 14,062 B | **~20x more data** |
 | Session time, 3-hop 802.15.4 mesh, 2 % loss | 0.22 s | 3.37 s | the radio, not the CPU, is the cost |
-| Crypto compute on a PC | 1.6 ms | 0.9 ms | ML-KEM is faster than ECDH; compute is not the problem |
+| Crypto compute on a PC | 1.0 ms | 0.9 ms | ML-KEM is faster than ECDH; compute is not the problem |
 
 **Which algorithm for which device** (from pqm4 Cortex-M4 measurements and the network simulator):
 

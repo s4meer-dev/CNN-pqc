@@ -60,3 +60,7 @@ desktop.ini
 # Test coverage
 .coverage
 htmlcov/
+
+# ruflo / claude-flow local working state
+.claude-flow/
+.swarm/

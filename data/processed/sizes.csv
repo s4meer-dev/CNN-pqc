@@ -1,6 +1,6 @@
 algorithm,job,family,nist_level,security_tier,quantum_safe,standard,backend,public_key_bytes,secret_key_bytes,ciphertext_bytes,shared_secret_bytes,signature_bytes
-RSA-2048,kem,classical,0,legacy-112,False,RSA-OAEP (PKCS#1 v2.2),openssl,256,1192,256,32,
-RSA-3072,kem,classical,1,L1-128,False,RSA-OAEP (PKCS#1 v2.2),openssl,384,1767,384,32,
+RSA-2048,kem,classical,0,legacy-112,False,RSA-OAEP (PKCS#1 v2.2),openssl,256,1191,256,32,
+RSA-3072,kem,classical,1,L1-128,False,RSA-OAEP (PKCS#1 v2.2),openssl,384,1766,384,32,
 ECDH-P256,kem,classical,1,L1-128,False,ECDH (SP 800-56A),openssl,65,32,65,32,
 ECDH-P384,kem,classical,3,L3-192,False,ECDH (SP 800-56A),openssl,97,48,97,32,
 ECDH-P521,kem,classical,5,L5-256,False,ECDH (SP 800-56A),openssl,133,66,133,32,
@@ -9,7 +9,7 @@ ML-KEM-512,kem,pqc,1,L1-128,True,FIPS 203,liboqs,800,1632,768,32,
 ML-KEM-768,kem,pqc,3,L3-192,True,FIPS 203,liboqs,1184,2400,1088,32,
 ML-KEM-1024,kem,pqc,5,L5-256,True,FIPS 203,liboqs,1568,3168,1568,32,
 X25519+ML-KEM-768,kem,hybrid,3,L3-192,True,X25519 + FIPS 203 (hybrid),liboqs,1216,2432,1120,32,
-RSA-2048,sig,classical,0,legacy-112,False,RSA-PSS (PKCS#1 v2.2),openssl,256,1191,,,256
+RSA-2048,sig,classical,0,legacy-112,False,RSA-PSS (PKCS#1 v2.2),openssl,256,1192,,,256
 RSA-3072,sig,classical,1,L1-128,False,RSA-PSS (PKCS#1 v2.2),openssl,384,1767,,,384
 ECDSA-P256,sig,classical,1,L1-128,False,ECDSA (FIPS 186-5),openssl,65,32,,,64
 ECDSA-P384,sig,classical,3,L3-192,False,ECDSA (FIPS 186-5),openssl,97,48,,,96
