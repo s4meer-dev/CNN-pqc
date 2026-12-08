@@ -46,4 +46,4 @@
 **Answer:** **Pure PQC** relies exclusively on a post-quantum algorithm (e.g., `ML-KEM`). **Hybrid cryptography** pairs a classical primitive with a PQC primitive (e.g., `ECC + ML-KEM`) so security holds as long as *either* primitive remains unbroken, trading extra bytes and CPU cycles for transition resilience.
 
 ### Q12: Have benchmark measurements been generated yet?
-**Answer:** **No.** The project is currently in **Phase 1 (Planning & Architecture)**; no benchmark scripts or measurements exist yet, and any expected trends in the plan are explicitly marked as pre-experiment hypotheses.
+**Answer:** **Yes.** `python -m pqc_iot run` produces every measurement, figure and table; the latest results are in [`results/REPORT.md`](../results/REPORT.md). How they were produced, and the choices that affect them, are in [07 — Implementation Notes](07_IMPLEMENTATION_NOTES.md).

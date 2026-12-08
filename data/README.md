@@ -1,10 +1,11 @@
-# `data/` — Raw & Processed Benchmark Logs (Planned)
+# `data/` — Measurements
 
-> **Status:** Empty until Phase 5 experiments begin.
+Every file here is written by `python -m pqc_iot run`; nothing is edited by hand.
 
-## Purpose
-Store genuine, timestamped CSV / JSON output files generated automatically by `src/benchmark/`.
+| Folder | Contents |
+| :--- | :--- |
+| `raw/` | One row per measurement: `micro_samples.csv` (each timed operation), `handshake_trials.csv` and `handshake_steps.csv` (each handshake and its step timings), `network_trials.csv` (each simulated connection) |
+| `processed/` | Summaries used by the report: `sizes.csv`, `micro_summary.csv`, `handshake_summary.csv`, `connection_summary.csv`, `loss_sweep.csv`, `device_guide.csv` (every tier × suite check), and `environment.json` (machine, versions, backend) |
+| `reference/` | `pqm4_cortex_m4.csv`: Cortex-M4 cycle, stack and code-size measurements from [pqm4](https://github.com/mupq/pqm4), pinned to a commit recorded in `pqm4_source.json`. Refresh with `python scripts/fetch_pqm4.py` |
 
-## Planned Organization
-- `data/raw/` — Per-trial measurements (`timestamp`, `algorithm`, `job`, `security_level`, `key_bytes`, `sig_or_ct_bytes`, `latency_ms`, `cpu_ms`, `peak_ram_kb`, `overhead_bytes`)
-- `data/processed/` — Aggregated statistics (`mean`, `median`, `std_dev`, `min`, `max`, `p95`) used directly by `results/` plotting scripts and `paper/` tables
+Summaries give n, mean, median, standard deviation, min, max and p95.

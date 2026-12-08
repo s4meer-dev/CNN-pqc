@@ -56,3 +56,7 @@ desktop.ini
 # Temporary scratch / large raw dumps
 *.tmp
 *.log
+
+# Test coverage
+.coverage
+htmlcov/

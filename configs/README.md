@@ -1,12 +1,14 @@
-# `configs/` — Experiment Configuration Blueprints (Planned)
+# `configs/` — Experiment Settings
 
-> **Status:** Blueprint only (Phase 3–4 deliverable).
+Every experiment parameter lives here, not in code. A config is checked in full before anything runs: unknown algorithms, bad suites or a missing setting stop the run with a clear message.
 
-## Purpose
-Keep every experiment parameter **outside the code** in readable YAML or JSON files so tests stay reproducible and fair across different test environments.
+| File | Use it for |
+| :--- | :--- |
+| `default.yaml` | The full study: 19 algorithms, 10 handshake suites, 3 payload sizes, 4 network profiles, 200 simulated trials each, 3 device tiers (about 2 minutes) |
+| `quick.yaml` | A smoke test of the whole pipeline (about 15 seconds) |
 
-## Planned Configuration Parameters
-- **Security Tiers:** Matched Level 1 (~128-bit), Level 3 (~192-bit), Level 5 (~256-bit) algorithm pairs
-- **Message / Payload Sizes:** `64 B`, `256 B`, `1024 B`
-- **Trial Settings:** `warmup_runs: 5`, `iterations: 50` (or `100`)
-- **Network Profiles:** Ideal local link, 250 kbps IoT mesh (`802.15.4`-like), constrained lossy link
+```powershell
+python -m pqc_iot run --config configs/quick.yaml
+```
+
+Sections in each file: `micro` (which algorithms to time), `handshake` (suites as `"KEM / SIGNATURE"`, payload sizes, trials), `network` (link profiles, loss sweep, CoAP block size) and `devices` (tier RAM, flash, clock, power and minimum security level for the selection guide). Each key has a comment in `default.yaml`.

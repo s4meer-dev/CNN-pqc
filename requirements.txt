@@ -1,0 +1,10 @@
+cryptography>=43
+pqcrypto>=1.0
+numpy>=1.26
+pandas>=2.1
+matplotlib>=3.8
+pyyaml>=6.0
+pytest>=8
+pytest-cov>=5
+# Optional second PQC backend (needs a C toolchain + cmake; works out of the box on Linux/WSL):
+# liboqs-python>=0.14

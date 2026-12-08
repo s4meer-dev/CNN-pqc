@@ -8,18 +8,20 @@
 
 ```mermaid
 flowchart LR
-    P1["Phase 1: Planning & Architecture - DONE"] --> P2["Phase 2: Environment Setup"]
-    P2 --> P3["Phase 3: Crypto Wrappers"]
-    P3 --> P4["Phase 4: Virtual IoT Network"]
-    P4 --> P5["Phase 5: Benchmarks & Graphs"]
-    P5 --> P6["Phase 6: Device Guide & Paper"]
+    P1["Phase 1: Planning & Architecture - DONE"] --> P2["Phase 2: Environment Setup - DONE"]
+    P2 --> P3["Phase 3: Crypto Wrappers - DONE"]
+    P3 --> P4["Phase 4: Virtual IoT Network - DONE"]
+    P4 --> P5["Phase 5: Benchmarks & Graphs - DONE"]
+    P5 --> P6["Phase 6: Device Guide DONE, Paper next"]
 ```
+
+> **Status:** Phases 1–5 and the device-tier guide are implemented and tested; the paper (Phase 6) is next. Where the build differs from this plan (a Python network simulator instead of Cooja, pqm4 data for microcontroller RAM), see [07 — Implementation Notes](07_IMPLEMENTATION_NOTES.md).
 
 ### Phase Breakdown & Verification Checkpoints
 
 | Phase | Objective in Simple Words | Key Tasks | Completion Check |
 | :---: | :--- | :--- | :--- |
-| **Phase 1** *(Current)* | Finalize design before coding | Write structured docs, architecture flowcharts, metric controls, and directory blueprints | Complete planning docs & repository structure verified |
+| **Phase 1** *(Done)* | Finalize design before coding | Write structured docs, architecture flowcharts, metric controls, and directory blueprints | Complete planning docs & repository structure verified |
 | **Phase 2** | Prepare reproducible lab environment | Set up Linux/WSL2 environment, Python venv, OpenSSL/`cryptography`, `liboqs` + `liboqs-python`, `Contiki-NG`/Cooja, `matplotlib` | Smoke checks verify `import oqs` (`ML-KEM`, `ML-DSA`) and Contiki build tools |
 | **Phase 3** | Build modular crypto wrappers | Implement uniform wrappers in `src/classical/` (`RSA`, `ECDH`, `ECDSA`) and `src/pqc/` (`ML-KEM`, `ML-DSA`) | Correctness assertions pass for all security parameter sets |
 | **Phase 4** | Integrate virtual IoT network & profiler | Build `src/network_sim/` (Contiki-NG + constrained link tests) and `src/benchmark/` (latency, CPU, RAM, size logging) | End-to-end dry run logs all 6 metrics cleanly into `data/` |

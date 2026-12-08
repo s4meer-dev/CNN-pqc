@@ -1,0 +1,44 @@
+# Smoke test: same pipeline, tiny sample sizes (~20 seconds). Not for publishing numbers.
+backend: auto
+seed: 7
+
+micro:
+  warmup: 1
+  iterations: 5
+  max_seconds_per_op: 2
+  cpu_window_seconds: 0.05
+  kems: [RSA-2048, ECDH-P256, X25519, ML-KEM-512, ML-KEM-768, X25519+ML-KEM-768]
+  sigs: [RSA-2048, ECDSA-P256, Ed25519, ML-DSA-44, ML-DSA-65]
+
+handshake:
+  warmup: 1
+  iterations: 5
+  payload_sizes: [64]
+  suites:
+    - RSA-2048 / RSA-2048
+    - ECDH-P256 / ECDSA-P256
+    - ML-KEM-512 / ML-DSA-44
+    - ML-KEM-768 / ML-DSA-65
+    - X25519+ML-KEM-768 / ML-DSA-65
+
+network:
+  trials: 20
+  coap_block_size: 1024
+  profiles:
+    - {name: ideal, ideal: true}
+    - {name: 802154-3hop-2pct, hops: 3, frame_loss: 0.02}
+  loss_sweep:
+    hops: 3
+    losses: [0.0, 0.2]
+    trials: 20
+    payload: 64
+    suites: [ECDH-P256 / ECDSA-P256, ML-KEM-512 / ML-DSA-44]
+
+devices:
+  crypto_ram_fraction: 0.5
+  max_handshake_seconds: 10
+  tiers:
+    - {name: Tier 1 - constrained sensor, example: Class 1 mote, ram_kib: 10, flash_kib: 100,
+       clock_mhz: 24, pqm4_impl: stack, link: 802154-3hop-2pct, min_level: 1}
+    - {name: Tier 3 - edge gateway, example: Linux hub, ram_kib: 1048576, flash_kib: 8388608,
+       clock_mhz: null, pqm4_impl: null, link: ideal, min_level: 3}

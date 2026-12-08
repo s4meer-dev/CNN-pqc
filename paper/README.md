@@ -1,12 +1,10 @@
-# `paper/` — Research Paper & Review Deliverables (Planned)
+# `paper/` — Research Paper (Phase 6, next)
 
-> **Status:** Blueprint only (Phase 6 deliverable).
+> **Working title:** *Performance Evaluation of Post-Quantum Cryptographic Mechanisms for Secure IoT Communication*
 
-## Working Paper Title
-> **Performance Evaluation of Post-Quantum Cryptographic Mechanisms for Secure IoT Communication**
+All the paper's inputs now exist:
+- **Methods:** [`docs/04`](../docs/04_BENCHMARK_AND_METRICS_PLAN.md) (plan) and [`docs/07`](../docs/07_IMPLEMENTATION_NOTES.md) (what was built, and the choices that affect the numbers)
+- **Results:** [`results/REPORT.md`](../results/REPORT.md) and the figures in `../results/figures/`
+- **Reproducibility:** `data/processed/environment.json` records the machine, library versions and PQC backend of each run
 
-## Planned Contents
-- Paper outline & IEEE / conference formatting template
-- Verified methodology & architecture diagrams
-- High-resolution Matplotlib figures linked from `../results/`
-- Drafts, peer-review revisions, and final camera-ready manuscript
+Cite timings from a `liboqs` run (Linux/WSL); see docs/07 §3.1.

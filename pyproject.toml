@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pqc-iot"
+version = "0.1.0"
+description = "Benchmark of classical (RSA, ECC) vs post-quantum (ML-KEM, ML-DSA) cryptography for constrained IoT networks"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "cryptography>=43",
+    "pqcrypto>=1.0",
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "matplotlib>=3.8",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+liboqs = ["liboqs-python>=0.14"]
+dev = ["pytest>=8", "pytest-cov>=5"]
+
+[project.scripts]
+pqc-iot = "pqc_iot.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

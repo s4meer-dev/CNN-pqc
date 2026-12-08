@@ -1,0 +1,15 @@
+{
+  "source": "https://github.com/mupq/pqm4",
+  "commit": "1e8dc49a41a51682a944db28d47ff71e6cc48696",
+  "file": "benchmarks.csv",
+  "fetched": "2026-12-08",
+  "board": "NUCLEO-L4R5ZI (ARM Cortex-M4)",
+  "cycle_clock_mhz": 24,
+  "license": "Apache-2.0 OR CC0-1.0",
+  "columns": {
+    "op2": "encapsulation (KEM) / sign (DSA)",
+    "op3": "decapsulation (KEM) / verify (DSA)",
+    "stack_bytes": "peak stack usage measured by pqm4",
+    "code_bytes": "total .text+.data+.bss"
+  }
+}

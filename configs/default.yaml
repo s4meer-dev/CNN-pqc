@@ -1,0 +1,77 @@
+# Full experiment used for the published results (~3-5 minutes on a laptop).
+# Every number that shapes the experiment lives here, not in code.
+
+backend: auto          # auto | pqcrypto | liboqs   (PQC implementation)
+seed: 2026             # network simulation is fully reproducible
+
+micro:                 # Scenario 1 - isolated operations
+  warmup: 5
+  iterations: 100
+  max_seconds_per_op: 8      # RSA key generation is slow; cap its wall time
+  cpu_window_seconds: 0.25   # CPU time needs a long enough window on Windows' 15.6 ms clock
+  kems: [RSA-2048, RSA-3072, ECDH-P256, ECDH-P384, ECDH-P521, X25519,
+         ML-KEM-512, ML-KEM-768, ML-KEM-1024, X25519+ML-KEM-768]
+  sigs: [RSA-2048, RSA-3072, ECDSA-P256, ECDSA-P384, ECDSA-P521, Ed25519,
+         ML-DSA-44, ML-DSA-65, ML-DSA-87]
+
+handshake:             # Scenario 2 - real mutually-authenticated session setup
+  warmup: 3
+  iterations: 50
+  payload_sizes: [64, 256, 1024]   # sensor reading, telemetry JSON, status batch
+  suites:                          # "KEM / SIG", matched by security level
+    - RSA-2048 / RSA-2048
+    - RSA-3072 / RSA-3072
+    - ECDH-P256 / ECDSA-P256
+    - X25519 / Ed25519
+    - ML-KEM-512 / ML-DSA-44
+    - ECDH-P384 / ECDSA-P384
+    - ML-KEM-768 / ML-DSA-65
+    - X25519+ML-KEM-768 / ML-DSA-65
+    - ECDH-P521 / ECDSA-P521
+    - ML-KEM-1024 / ML-DSA-87
+
+network:               # Scenario 3 - IEEE 802.15.4 / 6LoWPAN / CoAP simulation
+  trials: 200
+  coap_block_size: 1024
+  profiles:
+    - {name: ideal, ideal: true}                          # compute only
+    - {name: 802154-1hop, hops: 1, frame_loss: 0.00}
+    - {name: 802154-3hop-2pct, hops: 3, frame_loss: 0.02}
+    - {name: 802154-3hop-5pct, hops: 3, frame_loss: 0.05}
+  loss_sweep:
+    hops: 3
+    losses: [0.0, 0.05, 0.10, 0.20, 0.30]
+    trials: 200
+    payload: 64
+    suites: [ECDH-P256 / ECDSA-P256, ML-KEM-512 / ML-DSA-44, X25519+ML-KEM-768 / ML-DSA-65]
+
+devices:               # IoT device-tier selection guide
+  crypto_ram_fraction: 0.5      # share of device RAM and flash the security stack may use
+  max_handshake_seconds: 10     # usable if a session sets up within this time (median)
+  tiers:
+    - name: Tier 1 - constrained sensor
+      example: soil / temperature mote (RFC 7228 Class 1)
+      ram_kib: 10
+      flash_kib: 100
+      clock_mhz: 24
+      cpu_mw: 7.2               # ~100 uA/MHz x 24 MHz x 3 V (STM32L4-class active current)
+      pqm4_impl: stack          # memory-optimised Cortex-M4 code (m4fstack)
+      link: 802154-3hop-2pct
+      min_level: 1
+    - name: Tier 2 - mid-range device
+      example: smart lock, wearable (Cortex-M4 - nRF52840 / STM32L4 class)
+      ram_kib: 256
+      flash_kib: 1024
+      clock_mhz: 64
+      cpu_mw: 19.2              # same core at 64 MHz
+      pqm4_impl: speed          # fastest Cortex-M4 code (m4f / m4fspeed)
+      link: 802154-3hop-2pct
+      min_level: 1
+    - name: Tier 3 - edge gateway
+      example: smart camera, Raspberry Pi hub (Linux class)
+      ram_kib: 1048576
+      flash_kib: 8388608
+      clock_mhz: null           # uses this machine's measured timings
+      pqm4_impl: null
+      link: ideal
+      min_level: 3

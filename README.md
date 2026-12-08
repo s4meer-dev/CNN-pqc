@@ -1,8 +1,8 @@
 # Post-Quantum Cryptography for Secure IoT Communication
 
-> **Project Status:** **Phase 1 — Planning & Architecture** *(Structured project plan, system architecture, benchmarking methodology, and module blueprints — implementation not started yet)*
+> **Status:** Phases 1–5 done. Every algorithm, the handshake, the IoT network simulator, benchmarks, figures and the device-tier guide are implemented and tested (115 tests, 97 % coverage). Next: the research paper.
 >
-> **Research Paper Title:** *Performance Evaluation of Post-Quantum Cryptographic Mechanisms for Secure IoT Communication*
+> **Research paper:** *Performance Evaluation of Post-Quantum Cryptographic Mechanisms for Secure IoT Communication*
 
 ---
 
@@ -18,42 +18,66 @@ Every day, smart devices (**IoT devices** such as smart cameras, environmental s
 
 ---
 
-## Master Project Flowchart
+## What We Found
+
+Full report: **[results/REPORT.md](results/REPORT.md)**. Numbers below are for the ~128-bit level (ECC P-256 vs ML-KEM-512 + ML-DSA-44), 64-byte sensor reading, liboqs backend.
+
+| | Classical (ECC) | Post-quantum | |
+| :--- | ---: | ---: | :--- |
+| Bytes per handshake | 706 B | 14,062 B | **~20x more data** |
+| Session time, 3-hop 802.15.4 mesh, 2 % loss | 0.22 s | 3.37 s | the radio, not the CPU, is the cost |
+| Crypto compute on a PC | 1.6 ms | 0.9 ms | ML-KEM is faster than ECDH; compute is not the problem |
+
+**Which algorithm for which device** (from pqm4 Cortex-M4 measurements and the network simulator):
+
+| Device tier | Recommendation |
+| :--- | :--- |
+| Tier 1: tiny sensor (10 KiB RAM) | ML-KEM-512 key sharing only; a full PQC handshake does not fit in RAM |
+| Tier 2: Cortex-M4 device (256 KiB RAM) | ML-KEM-512 / ML-DSA-44 |
+| Tier 3: edge gateway (Linux) | ML-KEM-768 / ML-DSA-65 |
+
+![Time to a secure session](results/figures/4_connection_time.png)
+
+---
+
+## Quick Start
+
+```powershell
+python -m venv .venv
+```
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+```powershell
+pip install -e ".[dev]"
+```
+```powershell
+python -m pqc_iot demo --suite "ML-KEM-512 / ML-DSA-44" --hops 3 --loss 0.02
+```
+```powershell
+python -m pqc_iot run
+```
+
+- `demo` runs one real handshake and sends it over a simulated mesh. `run` runs the full study and writes `data/`, `results/figures/` and `results/REPORT.md` (about 2 minutes). `list` shows every algorithm and suite.
+- `pytest` runs the tests.
+- On Windows the PQC code comes from the `pqcrypto` wheel. For publishable timings, install `liboqs-python` on Linux/WSL and add `--backend liboqs` (see [docs/07](docs/07_IMPLEMENTATION_NOTES.md) §3.1).
+
+---
+
+## How It Works
 
 ```mermaid
-flowchart TD
-    A["Problem: Quantum computers can break RSA and ECC"] --> B["IoT Challenge: Small RAM, slow CPU, tight battery, low bandwidth"]
-    B --> C["Research Question: How to keep IoT quantum-safe without overloading devices?"]
-    C --> D["Fair Comparison Setup"]
-
-    D --> D1["Job 1: Key Sharing - RSA / ECDH vs ML-KEM"]
-    D --> D2["Job 2: Digital Signatures - RSA / ECDSA vs ML-DSA"]
-
-    D1 --> E["Two-Layer Virtual IoT Testbed"]
-    D2 --> E
-
-    E --> E1["Layer A: Crypto Micro-Benchmarks via Python + OpenSSL + liboqs"]
-    E --> E2["Layer B: IoT Network & Packet Simulation via Contiki-NG / Cooja"]
-
-    E1 --> F["Measure 6 Core Metrics"]
-    E2 --> F
-
-    F --> F1["1. Key Size"]
-    F --> F2["2. Signature Size"]
-    F --> F3["3. Connection Time"]
-    F --> F4["4. CPU Usage"]
-    F --> F5["5. Memory RAM"]
-    F --> F6["6. Extra Network Data"]
-
-    F1 --> G["Charts, Trade-Off Analysis & IoT Device Selection Guide"]
-    F2 --> G
-    F3 --> G
-    F4 --> G
-    F5 --> G
-    F6 --> G
-
-    G --> H["Final Deliverable: Reproducible Benchmark + Research Paper"]
+flowchart LR
+    A["Algorithms<br/>RSA, ECC, X25519<br/>ML-KEM, ML-DSA, hybrid"] --> B["Micro-benchmarks<br/>time per operation"]
+    A --> C["Real handshake<br/>certificates, key exchange,<br/>encrypted sensor reading"]
+    C --> D["IoT network simulator<br/>802.15.4 / 6LoWPAN / CoAP<br/>loss, retries, energy"]
+    P["pqm4<br/>Cortex-M4 measurements"] --> E
+    B --> E["Device-tier guide"]
+    D --> E
+    E --> F["Figures and REPORT.md"]
 ```
+
+Built on: [OpenSSL](https://github.com/openssl/openssl) via `cryptography` (classical), [liboqs](https://github.com/open-quantum-safe/liboqs) / [PQClean](https://github.com/PQClean/PQClean) (post-quantum), [pqm4](https://github.com/mupq/pqm4) (microcontroller data). Why each was chosen: [docs/07](docs/07_IMPLEMENTATION_NOTES.md).
 
 ---
 
@@ -68,50 +92,31 @@ Comparing a **key-sharing algorithm** directly against a **digital-signature alg
 
 ---
 
-## Project Roadmap (6 Phases)
-
-```mermaid
-flowchart LR
-    P1["Phase 1: Planning & Architecture - DONE"] --> P2["Phase 2: Environment & Tool Setup"]
-    P2 --> P3["Phase 3: Classical & PQC Modules"]
-    P3 --> P4["Phase 4: Virtual IoT Network Setup"]
-    P4 --> P5["Phase 5: Benchmarking & Graphs"]
-    P5 --> P6["Phase 6: Selection Guide & Research Paper"]
-```
-
----
-
-## Repository Structure & Reading Guide
-
-> **Note:** Only planning documentation and directory blueprints are present right now. Directories such as `src/`, `configs/`, `data/`, `results/`, and `paper/` contain `README.md` specifications describing planned modules prior to Phase 2–3 implementation.
+## Repository Structure
 
 ```text
-CNN-pqc/
-├── README.md                          # Master overview, architecture summary & navigation
-├── .gitignore                         # Ignores build artifacts, Python cache, and temp logs
-├── docs/                              # Structured project planning docs & diagrams
-│   ├── 01_PROJECT_UNDERSTANDING.md    # Problem statement, quantum threat, IoT constraints, scope
-│   ├── 02_CRYPTO_ALGORITHMS_GUIDE.md  # RSA, ECC, ML-KEM, ML-DSA explained + fair security tiers
-│   ├── 03_ARCHITECTURE_AND_WORKFLOW.md# Two-layer testbed design, tools, and execution workflow
-│   ├── 04_BENCHMARK_AND_METRICS_PLAN.md # 6 core metrics, experimental controls, IoT device tiers
-│   ├── 05_IMPLEMENTATION_ROADMAP.md   # Phase-by-phase schedule, workstreams, Git workflow
-│   └── 06_TECHNICAL_FAQ.md            # Key design decisions & technical Q&A in plain English
-├── src/                               # [Planned] Cryptographic wrappers & simulation code
-│   ├── classical/                     # [Planned] RSA, ECDH, ECDSA wrappers
-│   ├── pqc/                           # [Planned] ML-KEM, ML-DSA wrappers (liboqs)
-│   ├── network_sim/                   # [Planned] Contiki-NG / virtual IoT network setup
-│   └── benchmark/                     # [Planned] Test runner, profiler & chart generator
-├── configs/                           # [Planned] Algorithm & experiment YAML/JSON configs
-├── data/                              # [Planned] Raw & aggregated CSV/JSON benchmark logs
-├── results/                           # [Planned] Matplotlib graphs & device selection tables
-└── paper/                             # [Planned] Research manuscript drafts & figures
+├── src/pqc_iot/          # the Python package (see src/README.md)
+│   ├── classical/        # RSA, ECDH, X25519, ECDSA, Ed25519
+│   ├── pqc/              # ML-KEM, ML-DSA, X25519+ML-KEM-768 hybrid
+│   ├── network_sim/      # 802.15.4 / 6LoWPAN / CoAP simulator
+│   ├── benchmark/        # runner, device guide, figures, report
+│   ├── handshake.py      # the authenticated IoT handshake
+│   └── cli.py            # python -m pqc_iot run | demo | list
+├── configs/              # experiment settings (default.yaml, quick.yaml)
+├── data/                 # raw and summarized measurements, pqm4 reference data
+├── results/              # REPORT.md and figures
+├── scripts/              # fetch_pqm4.py
+├── tests/                # pytest suite
+├── docs/                 # plan and implementation notes (below)
+└── paper/                # research paper (next)
 ```
 
-### Documentation Index
+### Documentation
 
-1. **[01 — Project Understanding](docs/01_PROJECT_UNDERSTANDING.md):** Why quantum computers threaten `RSA`/`ECC`, why IoT devices struggle with heavier security, and explicit project scope boundaries.
-2. **[02 — Crypto Algorithms Guide](docs/02_CRYPTO_ALGORITHMS_GUIDE.md):** Plain-language walkthrough and sequence diagrams for `RSA`, `ECC`, `ML-KEM`, and `ML-DSA`, plus verified NIST parameter sizes and security-level parity.
-3. **[03 — System Architecture & Workflow](docs/03_ARCHITECTURE_AND_WORKFLOW.md):** End-to-end pipeline, tool stack rationale, and how `liboqs-python` integrates cleanly with `Contiki-NG`.
-4. **[04 — Benchmark & Metrics Plan](docs/04_BENCHMARK_AND_METRICS_PLAN.md):** Measurement methodology for all 6 metrics, strict fairness controls, test scenarios, and IoT device-tier classification.
-5. **[05 — Implementation Roadmap](docs/05_IMPLEMENTATION_ROADMAP.md):** Six-phase build schedule, module workstreams, and Git branching/commit standards.
-6. **[06 — Technical FAQ](docs/06_TECHNICAL_FAQ.md):** Clear, concise explanations of common architectural questions and cryptographic trade-offs.
+1. **[01 — Project Understanding](docs/01_PROJECT_UNDERSTANDING.md):** the quantum threat, IoT limits, scope.
+2. **[02 — Crypto Algorithms Guide](docs/02_CRYPTO_ALGORITHMS_GUIDE.md):** RSA, ECC, ML-KEM, ML-DSA in plain language, with NIST sizes.
+3. **[03 — Architecture & Workflow](docs/03_ARCHITECTURE_AND_WORKFLOW.md):** the planned testbed.
+4. **[04 — Benchmark & Metrics Plan](docs/04_BENCHMARK_AND_METRICS_PLAN.md):** the 6 metrics and fairness rules.
+5. **[05 — Implementation Roadmap](docs/05_IMPLEMENTATION_ROADMAP.md):** phases and Git conventions.
+6. **[06 — Technical FAQ](docs/06_TECHNICAL_FAQ.md):** common questions.
+7. **[07 — Implementation Notes](docs/07_IMPLEMENTATION_NOTES.md):** what was built, which GitHub projects it uses, and every choice that affects the numbers. **Read before citing results.**

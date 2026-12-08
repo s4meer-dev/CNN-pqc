@@ -1,20 +1,23 @@
-# `src/` — Planned Source Code Modules
+# `src/` — Source Code
 
-> **Status:** Planning Stage Only — **No implementation code has been written yet.**
-
-When Phase 3 and Phase 4 begin, this directory will hold clean, modular code organized by responsibility:
+Everything is one installable Python package, `pqc_iot`:
 
 ```mermaid
 flowchart LR
-    C["src/classical/ - RSA, ECDH, ECDSA"] --> B["src/benchmark/ - Runner & Profiler"]
-    P["src/pqc/ - ML-KEM, ML-DSA via liboqs"] --> B
-    N["src/network_sim/ - Contiki-NG / Virtual IoT Link"] --> B
-    B --> Out["Saves CSV/JSON logs to ../data/"]
+    C["classical/ - RSA, ECDH, ECDSA, X25519, Ed25519"] --> R["registry.py"]
+    P["pqc/ - ML-KEM, ML-DSA, hybrid"] --> R
+    R --> H["handshake.py - real authenticated session"]
+    H --> B["benchmark/ - runner, guide, figures, report"]
+    N["network_sim/ - 802.15.4 / 6LoWPAN / CoAP"] --> B
+    B --> Out["../data/ and ../results/"]
 ```
 
-| Subfolder | Purpose in Later Phases |
+| Folder / file | Purpose |
 | :--- | :--- |
-| [`classical/`](classical/README.md) | Baseline RSA, ECDH, and ECDSA implementations using OpenSSL / Python `cryptography` |
-| [`pqc/`](pqc/README.md) | Post-Quantum ML-KEM (FIPS 203) and ML-DSA (FIPS 204) wrappers using `liboqs-python` |
-| [`network_sim/`](network_sim/README.md) | Contiki-NG / Cooja scripts and virtual constrained IoT network profiles |
-| [`benchmark/`](benchmark/README.md) | Automated benchmark runner, CPU/RAM/latency profiler, and graph generator scripts |
+| [`pqc_iot/classical/`](pqc_iot/classical/README.md) | Classical baseline via OpenSSL |
+| [`pqc_iot/pqc/`](pqc_iot/pqc/README.md) | ML-KEM / ML-DSA (liboqs or PQClean) + hybrid |
+| [`pqc_iot/network_sim/`](pqc_iot/network_sim/README.md) | Constrained IoT network simulator |
+| [`pqc_iot/benchmark/`](pqc_iot/benchmark/README.md) | Experiment pipeline |
+| `pqc_iot/registry.py` | Every algorithm and handshake suite by name |
+| `pqc_iot/handshake.py` | The end-to-end handshake protocol |
+| `pqc_iot/cli.py` | `python -m pqc_iot run`, `demo`, `list` |
