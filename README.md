@@ -62,7 +62,7 @@ python -m pqc_iot live
 ```
 
 - `demo` runs one real handshake and sends it over a simulated mesh. `run` runs the full study and writes `data/`, `results/figures/` and `results/REPORT.md` (about 2 minutes). `list` shows every algorithm and suite.
-- `live` opens the **live simulation page**: race any two handshakes across the mesh frame by frame (real crypto, every lost frame and retry shown), next to all the measured results. See [src/pqc_iot/live](src/pqc_iot/live/README.md).
+- `live` opens the **live presentation**: eight plain-language steps with real keys made on the spot and a frame-by-frame race between today's and the post-quantum handshake, plus an all-results page. On Windows, just double-click `start_demo.bat`. See [the presentation guide](docs/08_PRESENTATION_GUIDE.md).
 - `pytest` runs the tests.
 - On Windows the PQC code comes from the `pqcrypto` wheel. For publishable timings, install `liboqs-python` on Linux/WSL and add `--backend liboqs` (see [docs/07](docs/07_IMPLEMENTATION_NOTES.md) §3.1).
 
@@ -104,7 +104,7 @@ Comparing a **key-sharing algorithm** directly against a **digital-signature alg
 │   ├── pqc/              # ML-KEM, ML-DSA, X25519+ML-KEM-768 hybrid
 │   ├── network_sim/      # 802.15.4 / 6LoWPAN / CoAP simulator
 │   ├── benchmark/        # runner, device guide, figures, report
-│   ├── live/             # live simulation page and its local server
+│   ├── live/             # live presentation and its local server
 │   ├── handshake.py      # the authenticated IoT handshake
 │   └── cli.py            # python -m pqc_iot run | demo | live | list
 ├── configs/              # experiment settings (default.yaml, quick.yaml)

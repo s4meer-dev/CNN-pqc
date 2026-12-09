@@ -103,7 +103,7 @@ Reasons: Cooja needs a Linux GUI/Java toolchain and many minutes per run, which 
 
 ## 6. Live View
 
-`python -m pqc_iot live` opens a local page (127.0.0.1:8765) built from the study's own CSV/JSON results. Each **Run** performs a real handshake with real keys and signatures, then replays the simulator's frame-by-frame trace on a canvas: every 802.15.4 frame, lost frame, MAC retry and CoAP resend is drawn at its recorded time. Tracing only records events and never draws from the RNG, so traced runs give the same numbers as the benchmark. `--export DIR` writes a static copy with pre-recorded runs for sharing.
+`start_demo.bat` (or `python -m pqc_iot live`) opens a local page (127.0.0.1:8765): an eight-step presentation, plus `results.html` with every figure from the study's CSV/JSON output. The race step performs two real handshakes with real keys and signatures, then replays the simulator's frame-by-frame trace on a canvas: every 802.15.4 frame, lost frame and CoAP resend is drawn at its recorded time. The keys step shows freshly made public keys and signatures (never secret keys). See [08_PRESENTATION_GUIDE.md](08_PRESENTATION_GUIDE.md). Tracing only records events and never draws from the RNG, so traced runs give the same numbers as the benchmark. `--export DIR` writes a static copy with pre-recorded runs for sharing.
 
 ---
 
@@ -119,4 +119,4 @@ Reasons: Cooja needs a Linux GUI/Java toolchain and many minutes per run, which 
 | `src/pqc_iot/benchmark/` | Runner, timing, guide, figures, report |
 | `scripts/fetch_pqm4.py` | Refreshes the pinned pqm4 reference data |
 | `src/pqc_iot/live/` | Live view: `python -m pqc_iot live` races two handshakes frame by frame in the browser |
-| `tests/` | 139 tests, 96 % line coverage (crypto, network, handshake, pipeline, CLI, live view) |
+| `tests/` | 144 tests, 96 % line coverage (crypto, network, handshake, pipeline, CLI, live view) |
