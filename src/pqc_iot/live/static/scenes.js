@@ -74,7 +74,7 @@
   /* ---------- real keys, drawn byte for byte at one shared type size ---------- */
   function keys(data, api) {
     const REVEAL_MS = 1100;
-    let made = null, level = 0, busy = false, raf = 0, shown = 1, token = 0;
+    let made = null, level = 0, busy = false, failed = false, raf = 0, shown = 1, token = 0;
     const sides = ["today", "safe"];
     const hex = (side) => made[side].public_key_hex + made[side].signature_hex;
 
@@ -127,6 +127,7 @@
     async function make() {
       const mine = ++token;
       busy = true;
+      failed = false;
       $("make").disabled = true;
       try {
         const next = await api.keys(data.levels[level].level);
@@ -135,6 +136,8 @@
         $("make").textContent = data.live ? "Make new keys" : "Show again";
         reveal();
       } catch (e) {
+        if (mine !== token) return;
+        failed = true;
         $("key-verdict").textContent = `Could not make keys: ${e.message}. Check that the live server is still running (start_demo.bat).`;
       } finally {
         if (mine === token) { busy = false; $("make").disabled = false; }
@@ -147,8 +150,10 @@
     new ResizeObserver(drawWalls).observe($("k-safe"));
     return {
       enter: drawWalls,
+      leave() { failed = false; },
       advance() {
         if (busy) return true;
+        if (failed) return false;
         if (!made) { make(); return true; }
         return false;
       },
@@ -169,7 +174,7 @@
       };
       $("why-rows").innerHTML = row("today", "today", "Today's lock", "Elliptic curves") + row("safe", "safe", "Quantum-safe lock", "ML-KEM and ML-DSA");
       const c = h.safe.conn;
-      $("why-lead").textContent = `Where the time goes in one secure connection (${c.hops} radio hops, ${Math.round(c.frame_loss * 100)}% of packets lost). Measured medians.`;
+      $("why-lead").textContent = `Where the time goes in one secure connection (${c.hops} radio hops, ${Math.round(c.frame_loss * 100)}% of packets lost). Medians: maths measured on the study computer, radio from our network simulator.`;
       const maths = Math.max(1, Math.round(Math.max(h.today.conn.compute_median_ms, c.compute_median_ms)));
       const chip = smallChip(data);
       $("why-verdict").innerHTML = `The maths takes <b>about ${maths} ms</b> either way. But <b class="c-safe">${times(h.safe.shake.total_bytes / h.today.shake.total_bytes)} more data</b> has to squeeze through a radio that carries at most 127 bytes in one packet.${chip ? ` Even on a small ${chip.mhz} MHz chip, the quantum-safe maths is only <b>${esc(PQ.fmtMs(chip.ms))}</b>.` : ""}`;

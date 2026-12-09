@@ -13,8 +13,10 @@ No internet is needed. Without it the page uses a built-in Windows font.
 
 ## Controls
 
-One button drives everything: **right arrow** or your clicker's "next". On the interactive slides, the
-first press runs the demo and the next press moves on.
+One button drives everything: **right arrow** or your clicker's "next". On the interactive slides (keys,
+race, bad signal) the first press runs the demo. On the race and bad-signal slides, pressing again while
+it is still playing jumps to the result; press once more to move on. If a demo cannot run, "next" simply
+moves on.
 
 | Key | Does |
 | :--- | :--- |

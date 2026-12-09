@@ -4,10 +4,11 @@
   const PQ = window.PQ;
   const $ = (id) => document.getElementById(id);
   const sections = [...document.querySelectorAll(".scene")];
+  const REQUEST_TIMEOUT_MS = 15000;  // a stalled server must end in an error, never an endless wait
   let scenes = {}, current = 0;
 
   async function getJson(url) {
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     const body = await res.json().catch(() => null);
     if (!res.ok || body === null) throw new Error((body && body.error) || `${url}: HTTP ${res.status}`);
     return body;
@@ -114,7 +115,7 @@
     $("mode").textContent = data.live ? "Live on this computer" : "Recorded runs";
     $("mode").classList.toggle("live", !!data.live);
     go(fromHash());
-    document.fonts?.ready.then(() => scene(current).enter?.());
+    document.fonts?.addEventListener("loadingdone", () => scene(current).enter?.());  // redraw canvases in the new type
   }
 
   load();

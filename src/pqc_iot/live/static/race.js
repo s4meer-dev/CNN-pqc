@@ -206,7 +206,7 @@
     const $ = (id) => document.getElementById(id);
     const lanes = SIDES.map((side) => new Lane($("lanes"), side));
     const choice = { level: 0, distance: Math.min(1, data.distances.length - 1), signal: Math.min(1, data.signals.length - 1) };
-    let runs = null, t = 0, playing = false, loading = false, raf = 0, last = 0, token = 0;
+    let runs = null, t = 0, playing = false, loading = false, failed = false, raf = 0, last = 0, token = 0;
 
     const maxTotal = () => Math.max(1, ...lanes.map((l) => (l.run ? l.total : 0)));
     const speed = () => maxTotal() / SCREEN_MS;
@@ -269,6 +269,7 @@
       const net = { hops: hops(), loss: data.signals[choice.signal].loss, seed: 1 + Math.floor(Math.random() * 1e6) };
       if (playing) pause();
       loading = true;
+      failed = false;
       controls();
       try {
         const next = await Promise.all([level.today, level.safe].map((s) => api.run(s, net)));
@@ -284,6 +285,7 @@
       } catch (e) {
         if (mine !== token) return;
         loading = false;
+        failed = true;
         runs = null;
         lanes.forEach((lane) => lane.reset());
         t = 0;
@@ -307,10 +309,11 @@
 
     return {
       enter: render,
-      leave() { if (playing) pause(); },
+      leave() { failed = false; if (playing) pause(); },
       /** "Next" first starts the race, then jumps to the result, then lets the presentation move on. */
       advance() {
         if (loading) return true;
+        if (failed) return false;  // never trap the presenter on a step that cannot run
         if (!runs) { start(); return true; }
         if (t < maxTotal()) { cancelAnimationFrame(raf); t = maxTotal(); render(); finish(); return true; }
         return false;
