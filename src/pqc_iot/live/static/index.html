@@ -4,138 +4,143 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PQC IoT Live</title>
-<meta name="claude:search" content="A live simulation of classical and post-quantum cryptographic handshakes racing across a simulated IEEE 802.15.4 IoT radio mesh, frame by frame. Pick two algorithm suites and a network, then watch packets, losses and retransmissions, with measured results for key sizes, compute time, connection time, radio loss and device fit below. Clean white research-graphics look with blue, orange and green series.">
+<meta name="claude:search" content="A step-by-step presentation on whether small IoT devices can use post-quantum cryptography. It makes real keys, races today's lock against the quantum-safe one across a simulated radio network with flying packets and timers, and explains why size matters. Bold exhibition-poster look in cobalt and vermilion.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Spectral:wght@500;600&display=swap">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<link rel="stylesheet" href="story.css">
 </head>
 <body>
-<header class="band top">
-  <div class="wrap">
-    <p class="kicker" id="source">Loading the study's results…</p>
-    <h1>Post-quantum handshakes are quick to compute, but <span id="h-ratio">much</span> larger, and on an IoT radio the size is what you wait for</h1>
-    <p class="lede">Each run below is a real handshake, with real keys and signatures, carried frame by frame across a simulated IEEE 802.15.4 mesh. Every figure on this page comes from the study's own measurements.</p>
-    <div class="figs" id="figs" aria-live="polite"></div>
-  </div>
+<header class="bar-top">
+  <span class="brand">Post-quantum IoT</span>
+  <span class="mode" id="mode" role="status">Loading…</span>
+  <a class="plain" href="results.html">All results</a>
+  <button class="plain" id="full" type="button">Full screen</button>
 </header>
 
-<main>
-<section class="band race-band" aria-labelledby="race-title">
-  <div class="wrap">
-    <div class="row-head">
-      <h2 id="race-title">Race two handshakes</h2>
-      <p class="mode" id="mode"></p>
+<main id="deck">
+  <section class="scene cover" id="cover" data-label="Start">
+    <div class="cover-text">
+      <p class="sub">Post-quantum cryptography on small connected devices</p>
+      <h1>Can a tiny sensor survive the quantum computer?</h1>
+      <div class="cover-go">
+        <button class="big" id="begin" type="button">Show me</button>
+        <p class="hint">Move through with the arrow keys or a clicker</p>
+      </div>
     </div>
-    <form class="controls" id="controls" autocomplete="off">
-      <label class="ctl"><span>Lane 1</span><select id="suite-a"></select></label>
-      <label class="ctl"><span>Lane 2</span><select id="suite-b"></select></label>
-      <label class="ctl"><span>Network</span><select id="network"></select></label>
-      <label class="ctl live-only"><span>Hops</span><input id="hops" type="number" min="1" max="6" step="1" value="3"></label>
-      <label class="ctl live-only"><span>Frame loss %</span><input id="loss" type="number" min="0" max="30" step="1" value="2"></label>
-      <label class="ctl live-only"><span>Sensor reading</span><select id="payload"></select></label>
-      <label class="ctl live-only"><span>Seed</span><input id="seed" type="number" min="0" step="1" value="1"></label>
-      <button class="go" id="run" type="submit">Run</button>
-    </form>
-    <p class="error" id="error" role="alert" hidden></p>
+    <div class="cover-art"><canvas id="cover-canvas" aria-label="Packets of data travelling from a sensor to a gateway"></canvas></div>
+  </section>
 
-    <div class="lanes" id="lanes">
-      <article class="lane" id="lane-0"></article>
-      <article class="lane" id="lane-1"></article>
+  <section class="scene" id="threat" data-label="The problem">
+    <h2>Today's digital locks have an expiry date</h2>
+    <div class="three">
+      <article>
+        <svg viewBox="0 0 120 96" aria-hidden="true"><g class="ln"><rect x="8" y="40" width="34" height="40" rx="5"/><path d="M33 40V18"/><circle cx="33" cy="15" r="3"/><path d="M52 58h22M68 50l9 8-9 8"/><rect x="82" y="48" width="30" height="26" rx="4"/><path d="M88 48V40a9 9 0 0 1 18 0v8"/></g></svg>
+        <h3>Every smart device locks its data</h3>
+        <p>Before a sensor, watch or camera sends anything, it sets up a secret channel with the other side.</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 120 96" aria-hidden="true"><g class="ln hot"><ellipse cx="60" cy="48" rx="50" ry="18"/><ellipse cx="60" cy="48" rx="50" ry="18" transform="rotate(60 60 48)"/><ellipse cx="60" cy="48" rx="50" ry="18" transform="rotate(120 60 48)"/></g><circle class="dot-hot" cx="60" cy="48" r="8"/></svg>
+        <h3>A quantum computer could pick that lock</h3>
+        <p>A large one would solve the maths behind it. None is big enough yet, but data recorded today could be opened later.</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 120 96" aria-hidden="true"><g class="ln"><path d="M60 8l38 14v24c0 22-16 36-38 42-22-6-38-20-38-42V22z"/><path d="M43 48l12 12 23-24"/></g></svg>
+        <h3>New quantum-safe locks exist</h3>
+        <p>In 2024 the US standards body NIST published them: ML-KEM for sharing keys and ML-DSA for signatures.</p>
+      </article>
     </div>
+    <p class="question">But can a small, cheap, battery-powered device afford them?</p>
+  </section>
 
-    <div class="player">
-      <button class="icon" id="play" type="button">Pause</button>
-      <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Simulation time">
-      <span class="clock" id="clock">0 ms</span>
-      <label class="ctl inline"><span>Speed</span>
-        <select id="speed">
-          <option value="fit">Fit to 12 s</option>
-          <option value="0.05">0.05×</option>
-          <option value="0.25">0.25×</option>
-          <option value="1">Real time</option>
-        </select>
-      </label>
+  <section class="scene" id="keys" data-label="Real keys">
+    <div class="scene-head">
+      <h2>The new keys are far bigger</h2>
+      <div class="controls">
+        <div class="pick"><span>Strength</span><div class="seg" id="key-level" role="group" aria-label="Security strength"></div></div>
+        <button class="big" id="make" type="button">Make real keys</button>
+      </div>
     </div>
-    <p class="legend">
-      <span><i class="dot data"></i>data frame</span>
-      <span><i class="dot ack"></i>CoAP acknowledgement</span>
-      <span><i class="cross"></i>frame lost on the air (the MAC retries it up to 3 times)</span>
-      <span><i class="ring"></i>crypto running on that node</span>
-    </p>
-  </div>
-</section>
-
-<section class="band" aria-labelledby="inside-title">
-  <div class="wrap">
-    <h2 id="inside-title">What the three messages carry</h2>
-    <p class="note">Bytes per message for the two suites in the race, split into their fields.</p>
-    <div class="inside" id="inside"></div>
-    <div class="steps" id="steps"></div>
-  </div>
-</section>
-
-<section class="band alt" aria-labelledby="sizes-title">
-  <div class="wrap">
-    <h2 id="sizes-title">Bytes each algorithm puts on the air</h2>
-    <div class="two">
-      <div><h3>Key sharing: public key + ciphertext</h3><div class="bars" id="kem-sizes"></div></div>
-      <div><h3>Signatures</h3><div class="bars" id="sig-sizes"></div></div>
+    <div class="key-cols">
+      <article class="key today">
+        <h3>Today's lock <span id="k-today-name"></span></h3>
+        <p class="count"><b id="k-today-bytes">–</b> bytes</p>
+        <div class="wall"><canvas id="k-today" aria-hidden="true"></canvas></div>
+        <p class="small" id="k-today-time">&nbsp;</p>
+      </article>
+      <article class="key safe">
+        <h3>Quantum-safe lock <span id="k-safe-name"></span></h3>
+        <p class="count"><b id="k-safe-bytes">–</b> bytes</p>
+        <div class="wall"><canvas id="k-safe" aria-hidden="true"></canvas></div>
+        <p class="small" id="k-safe-time">&nbsp;</p>
+      </article>
     </div>
-  </div>
-</section>
+    <p class="verdict" id="key-verdict" aria-live="polite">One public key and one signature, shown as the actual bytes that would go over the radio.</p>
+  </section>
 
-<section class="band" aria-labelledby="cpu-title">
-  <div class="wrap">
-    <h2 id="cpu-title">Compute time per operation on this computer</h2>
-    <p class="note" id="cpu-note">Median of repeated runs on a log scale; shorter is faster.</p>
-    <div class="two">
-      <div><h3>Key sharing</h3><div class="scroll"><div class="ops" id="ops-kem"></div></div></div>
-      <div><h3>Signatures</h3><div class="scroll"><div class="ops" id="ops-sig"></div></div></div>
+  <section class="scene" id="race" data-label="Live race">
+    <div class="scene-head">
+      <h2>Same sensor, two locks. Watch.</h2>
+      <div class="controls">
+        <div class="pick"><span>Strength</span><div class="seg" id="r-level" role="group" aria-label="Security strength"></div></div>
+        <div class="pick"><span>Distance</span><div class="seg" id="r-distance" role="group" aria-label="Distance"></div></div>
+        <div class="pick"><span>Signal</span><div class="seg" id="r-signal" role="group" aria-label="Radio signal"></div></div>
+        <button class="big" id="go" type="button">Start race</button>
+      </div>
     </div>
-  </div>
-</section>
-
-<section class="band alt" aria-labelledby="conn-title">
-  <div class="wrap">
-    <div class="row-head">
-      <h2 id="conn-title">Time to a secure session</h2>
-      <div class="tabs" id="profile-tabs" role="tablist" aria-label="Network"></div>
+    <div class="lanes" id="lanes"></div>
+    <div class="race-foot">
+      <p class="verdict" id="race-verdict" aria-live="polite">Press Start race. Each square is one radio packet. A red square was lost on the way and had to be sent again.</p>
+      <div class="player" id="player" hidden>
+        <button class="plain" id="pause" type="button">Pause</button>
+        <span class="small" id="slow"></span>
+      </div>
     </div>
-    <p class="note">Median over the study's simulated trials with a 64-byte sensor reading: crypto compute plus radio time.</p>
-    <div class="bars" id="conn"></div>
-  </div>
-</section>
+  </section>
 
-<section class="band" aria-labelledby="loss-title">
-  <div class="wrap">
-    <h2 id="loss-title">When the radio gets worse</h2>
-    <p class="note" id="loss-note"></p>
-    <div class="two">
-      <div><h3>Median connection time</h3><div class="fig" id="loss-time"></div></div>
-      <div><h3 id="done-title">Handshakes completed</h3><div class="fig" id="loss-done"></div></div>
+  <section class="scene" id="why" data-label="Why">
+    <h2>The maths isn't the problem. The size is.</h2>
+    <p class="lead" id="why-lead">Where the time goes in one secure connection.</p>
+    <div class="why-rows" id="why-rows"></div>
+    <p class="verdict" id="why-verdict"></p>
+  </section>
+
+  <section class="scene" id="signal" data-label="Bad signal">
+    <h2>A weak signal hurts the big lock far more</h2>
+    <div class="loss-ctl">
+      <label for="loss">Radio packets lost <b id="loss-value">0%</b></label>
+      <input id="loss" type="range" min="0" max="4" step="1" value="0">
+      <button class="plain" id="sweep" type="button">Play it</button>
     </div>
-  </div>
-</section>
+    <div class="loss-cols" id="loss-cols"></div>
+    <p class="small" id="loss-note"></p>
+  </section>
 
-<section class="band alt" aria-labelledby="guide-title">
-  <div class="wrap">
-    <h2 id="guide-title">Which device can run which handshake</h2>
-    <p class="note">Microcontroller tiers use measurements from a real ARM Cortex-M4 (pqm4). A suite fits when RAM, flash, time, delivery and security level all pass.</p>
-    <div class="tiers" id="tiers"></div>
-  </div>
-</section>
+  <section class="scene" id="devices" data-label="Devices">
+    <h2>So which devices can use it?</h2>
+    <div class="three" id="device-cols"></div>
+    <p class="small">Small-chip figures use published measurements on a real ARM Cortex-M4 processor (the pqm4 project).</p>
+  </section>
+
+  <section class="scene answer" id="answer" data-label="Our answer">
+    <h2>Yes, small devices can be quantum-safe. The price is paid on the radio.</h2>
+    <ul class="points" id="points"></ul>
+    <div class="controls">
+      <button class="big" id="again" type="button">Run the race again</button>
+      <a class="plain" href="results.html">Open all results</a>
+    </div>
+  </section>
 </main>
 
-<footer class="band foot">
-  <div class="wrap">
-    <p id="env"></p>
-    <p>Run it yourself: <code>python -m pqc_iot run</code> measures everything, then <code>python -m pqc_iot live</code> opens this page with live crypto. Source and full report: <a href="https://github.com/s4meer-dev/CNN-pqc">github.com/s4meer-dev/CNN-pqc</a>.</p>
-  </div>
-</footer>
+<nav class="bar-bottom" aria-label="Presentation steps">
+  <button class="arrow" id="prev" type="button" aria-label="Previous step">&larr;</button>
+  <ol id="steps"></ol>
+  <button class="arrow" id="next" type="button" aria-label="Next step">&rarr;</button>
+</nav>
 
-<script src="race.js"></script>
 <script src="charts.js"></script>
-<script src="app.js"></script>
+<script src="race.js"></script>
+<script src="scenes.js"></script>
+<script src="story.js"></script>
 </body>
 </html>

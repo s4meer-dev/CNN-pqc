@@ -7,6 +7,7 @@
   const fam = (f) => `var(--${["classical", "pqc", "hybrid"].includes(f) ? f : "muted"})`;
   PQ.esc = esc;
   PQ.fam = fam;
+  PQ.fmtMs = (ms) => (Math.round(ms) >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${ms.toFixed(ms < 9.95 ? 1 : 0)} ms`);
 
   /** rows: [{label, value, family, title?}] or [{group: "heading"}]; value null = no data. */
   PQ.barRows = (el, rows, fmt) => {

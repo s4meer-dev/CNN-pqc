@@ -1,268 +1,320 @@
-/* Race engine: replays traced handshakes (from pqc_iot.live.session) frame by frame on one shared clock.
-   It only draws what the Python simulator recorded; it never invents or alters a frame or a time. */
+/* The live race: replays two traced handshakes (from pqc_iot.live.session) frame by frame on one shared clock.
+   It only draws what the Python simulator recorded; it never invents or alters a frame or a time.
+   The animation always plays when asked for, because pressing Start is an explicit request to see it. */
 {
   const PQ = (window.PQ = window.PQ || {});
-  const FIT_SCREEN_MS = 12000;   // "Fit" speed: the slower lane finishes in about 12 s on screen
-  const MIN_TRAVEL_MS = 110;     // a frame stays visible at least this long on screen
-  const LOST_FADE_MS = 700;      // how long a lost-frame cross stays on screen
-  const PAD = 46;                // canvas side padding for the end nodes and their labels
-  const MESH_Y = 0.40;           // node row, as a share of canvas height
-  const BAR_H = 10;              // phase timeline height
-  const [START, END, FROM, TO, PSDU, OK, FLIGHT, ACK] = [0, 1, 2, 3, 4, 5, 6, 7];
+  const SCREEN_MS = 11000;   // the slower side finishes in about this long on screen
+  const TRAVEL_MS = 300;     // a packet takes at least this long to cross one link on screen
+  const LOST_MS = 600;       // how long a lost packet takes to fall away on screen
+  const [START, END, FROM, TO, PSDU, OK] = [0, 1, 2, 3, 4, 5];
+  const STEPS = ["Sensor says hello", "Gateway sends its key and ID", "Sensor sends its proof and first reading"];
+  const SIDES = [{ key: "today", label: "Today's lock", color: "--classical" },
+    { key: "safe", label: "Quantum-safe lock", color: "--pqc" }];
 
-  const probe = document.createElement("i");
-  probe.style.display = "none";
-  document.body.appendChild(probe);
-  const resolve = (v) => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };
-
-  const fmtMs = (ms) => (Math.round(ms) >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${ms.toFixed(ms < 9.95 ? 1 : 0)} ms`);
-  const lowerBound = (arr, value, key) => {
-    let lo = 0, hi = arr.length;
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid][key] < value) lo = mid + 1; else hi = mid; }
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const lowerBound = (frames, value) => {
+    let lo = 0, hi = frames.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (frames[mid][START] < value) lo = mid + 1; else hi = mid; }
     return lo;
   };
-  PQ.fmtMs = fmtMs;
+
+  /** Size a canvas to its box at device resolution; returns a context drawing in CSS pixels. */
+  PQ.fitCanvas = (canvas) => {
+    const dpr = window.devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
+    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+    }
+    const g = canvas.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    return { g, W, H };
+  };
+
+  /** Largest square cell at which `count` cells fit the box when filled column by column. */
+  const cellSize = (count, W, H) => {
+    for (let s = Math.min(22, Math.floor(H)); s > 2; s--) {
+      const rows = Math.floor(H / s);
+      if (rows && Math.ceil(count / rows) * s <= W) return s;
+    }
+    return 2;
+  };
 
   class Lane {
-    constructor(el) {
-      this.el = el;
-      el.innerHTML = `<div class="lane-head"><div><div class="lane-name"><i class="chip"></i><span class="nm"></span>
-        <span class="lane-tag"></span></div><div class="lane-status" aria-live="polite"></div></div>
-        <div class="lane-time">0 ms</div></div><div class="mesh"><canvas></canvas></div><div class="stats"></div>`;
-      this.canvas = el.querySelector("canvas");
-      this.ctx = this.canvas.getContext("2d");
-      this.parts = ["nm", "lane-tag", "lane-status", "lane-time", "stats", "chip"]
-        .reduce((o, c) => ({ ...o, [c]: el.querySelector("." + c) }), {});
+    constructor(parent, side) {
+      this.side = side;
+      const el = document.createElement("article");
+      el.className = `lane ${side.key}`;
+      el.innerHTML = `<div class="lane-title"><h3>${side.label}</h3><span class="small name"></span>
+        <span class="lane-status" aria-live="polite">Ready</span></div>
+        <div class="track"><canvas aria-hidden="true"></canvas></div><div class="packets"><canvas aria-hidden="true"></canvas></div>
+        <div class="lane-side"><div class="timer">0 ms</div><div class="tally"><span class="count">0</span> packets
+        <small class="lost">&nbsp;</small></div></div>`;
+      parent.appendChild(el);
+      const q = (s) => el.querySelector(s);
+      this.ui = { name: q(".name"), status: q(".lane-status"), timer: q(".timer"), count: q(".count"), lost: q(".lost") };
+      this.track = q(".track canvas");
+      this.wall = q(".packets canvas");
+      this.run = null;
     }
 
     load(run) {
       this.run = run;
       this.frames = run.frames;
-      this.lostAt = []; this.bytesAt = [];
-      let lost = 0, bytes = 0;
-      for (const f of this.frames) { lost += f[OK] ? 0 : 1; bytes += f[PSDU]; this.lostAt.push(lost); this.bytesAt.push(bytes); }
       this.total = run.result.total_ms;
-      const s = run.suite;
-      this.parts.nm.textContent = s.name;
-      this.parts["lane-tag"].textContent = `${s.tier}, ${s.quantum_safe ? "quantum-safe" : "not quantum-safe"}`;
-      this.parts.chip.style.background = `var(--${s.family})`;
+      this.lostBefore = [0];
+      for (const f of this.frames) this.lostBefore.push(this.lostBefore[this.lostBefore.length - 1] + (f[OK] ? 0 : 1));
+      this.ui.name.textContent = run.suite.name;
     }
 
-    stats(t) {
-      const n = lowerBound(this.frames, t, START);
+    reset() {
+      this.run = null;
+      this.ui.name.textContent = "";
+      this.ui.status.textContent = "Ready";
+      this.ui.status.className = "lane-status";
+      this.ui.timer.textContent = "0 ms";
+      this.ui.count.textContent = "0";
+      this.ui.lost.textContent = " ";
+    }
+
+    status(t) {
       const r = this.run.result;
-      const done = t >= this.total;
-      const retries = this.run.retries.filter((x) => x[0] <= t).length;
-      const kib = n ? this.bytesAt[n - 1] / 1024 : 0;
-      const items = [["frames sent", `${n.toLocaleString()} / ${r.frames.toLocaleString()}`],
-        ["lost", (n ? this.lostAt[n - 1] : 0).toLocaleString()], ["CoAP resends", retries],
-        ["on the air", `${kib.toFixed(1)} KiB`],
-        ["device radio energy", done ? `${r.energy_mj.toFixed(1)} mJ` : "…"]];
-      this.parts.stats.innerHTML = items.map(([k, v]) => `<span>${PQ.esc(k)} <b>${PQ.esc(v)}</b></span>`).join("");
-      this.parts["lane-time"].textContent = fmtMs(Math.min(t, this.total));
-      const st = this.parts["lane-status"];
-      st.className = "lane-status";
-      if (done) {
-        st.classList.add(r.success ? "ok" : "fail");
-        st.textContent = r.success ? `Secure session in ${fmtMs(this.total)}` : "Failed: a message ran out of CoAP retries";
-        return;
-      }
-      st.textContent = this.activity(t);
-    }
-
-    activity(t) {
-      const wait = this.run.retries.find((x) => x[0] <= t && t < x[1]);
-      if (wait) return `Message lost; CoAP resends it at ${fmtMs(wait[1])}`;
+      if (t >= this.total) return r.success ? ["ok", "✓ Secure channel open"] : ["fail", "Gave up: too many packets lost"];
+      if (this.run.retries.some((x) => x[0] <= t && t < x[1])) return ["warn", "A message got lost. Waiting, then sending it again"];
       const p = this.run.phases.find((x) => x.start <= t && t < x.end) || this.run.phases[0];
-      if (p.kind === "cpu") return `${p.label} (${fmtMs(p.end - p.start)})`;
-      const f = this.run.flights[p.flight];
-      return `${f.label}: ${f.bytes.toLocaleString()} B, ${f.from === "device" ? "device to gateway" : "gateway to device"}`;
+      if (p.kind === "cpu") return ["", `${p.who === "device" ? "Sensor" : "Gateway"} is doing the maths`];
+      return ["", `Step ${p.flight + 1} of 3: ${STEPS[p.flight]}`];
     }
 
-    draw(t, maxTotal, speed, colors) {
-      const c = this.canvas, dpr = window.devicePixelRatio || 1;
-      const W = c.clientWidth, H = c.clientHeight;
-      if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) {
-        c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+    text(t) {
+      const n = lowerBound(this.frames, t);
+      const [kind, words] = this.status(t);
+      if (this.ui.status.textContent !== words) this.ui.status.textContent = words;
+      this.ui.status.className = `lane-status ${kind}`;
+      this.ui.timer.textContent = PQ.fmtMs(Math.min(t, this.total));
+      this.ui.count.textContent = n.toLocaleString();
+      const lost = this.lostBefore[n];
+      this.ui.lost.textContent = lost ? `${lost.toLocaleString()} lost and resent` : "none lost";
+    }
+
+    drawWall(t, cell) {
+      const { g, H } = PQ.fitCanvas(this.wall);
+      if (!this.run) return;
+      const rows = Math.max(1, Math.floor(H / cell)), gap = cell > 5 ? Math.max(1, Math.round(cell * 0.18)) : 0.5;
+      const n = lowerBound(this.frames, t), ok = css(this.side.color), bad = css("--lost");
+      for (let i = 0; i < n; i++) {
+        g.fillStyle = this.frames[i][OK] ? ok : bad;
+        g.fillRect(Math.floor(i / rows) * cell, (i % rows) * cell, cell - gap, cell - gap);
       }
-      const g = this.ctx;
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.clearRect(0, 0, W, H);
-      const hops = this.run.request.hops;
-      const y = Math.round(H * MESH_Y);
-      const nodeX = (i) => PAD + (i * (W - 2 * PAD)) / hops;
-      const series = colors[this.run.suite.family];
-      this.drawLinks(g, t, speed, hops, nodeX, y, colors, series);
-      this.drawFrames(g, t, speed, nodeX, y, colors, series);
-      this.drawNodes(g, t, hops, nodeX, y, W, colors, series);
-      this.drawTimeline(g, t, maxTotal, W, H, colors, series);
     }
 
-    visible(t, speed) {
-      const travel = MIN_TRAVEL_MS * speed;
-      const from = lowerBound(this.frames, t - travel - LOST_FADE_MS * speed - 50, START);
-      const out = [];
-      for (let i = from; i < this.frames.length && this.frames[i][START] <= t; i++) out.push(this.frames[i]);
-      return out;
+    drawTrack(t, speed, hops) {
+      const { g, W, H } = PQ.fitCanvas(this.track);
+      const unit = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const pad = 2.6 * unit, y = H * 0.44;
+      const x = (i) => pad + (i * (W - 2 * pad)) / hops;
+      g.strokeStyle = css("--rule");
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(x(0), y); g.lineTo(x(hops), y); g.stroke();
+      if (this.run && t < this.total) this.drawFlying(g, t, speed, x, y, unit);
+      this.drawNodes(g, t, hops, x, y, unit);
     }
 
-    drawLinks(g, t, speed, hops, nodeX, y, colors, series) {
-      const travel = MIN_TRAVEL_MS * speed;
-      const busy = new Set(this.visible(t, speed).filter((f) => t <= f[START] + Math.max(f[END] - f[START], travel))
-        .map((f) => Math.min(f[FROM], f[TO])));
-      for (let i = 0; i < hops; i++) {
-        g.strokeStyle = busy.has(i) ? series : colors.rule;
-        g.globalAlpha = busy.has(i) ? 0.55 : 1;
-        g.lineWidth = busy.has(i) ? 3 : 2;
-        g.beginPath(); g.moveTo(nodeX(i), y); g.lineTo(nodeX(i + 1), y); g.stroke();
-      }
-      g.globalAlpha = 1;
-    }
-
-    drawFrames(g, t, speed, nodeX, y, colors, series) {
-      if (t >= this.total) return;  // the session is over: nothing left on the air
-      const travel = MIN_TRAVEL_MS * speed;
-      for (const f of this.visible(t, speed)) {
+    drawFlying(g, t, speed, x, y, unit) {
+      const travel = TRAVEL_MS * speed, color = css(this.side.color), bad = css("--lost");
+      const first = lowerBound(this.frames, t - travel - LOST_MS * speed);
+      for (let i = first; i < this.frames.length && this.frames[i][START] <= t; i++) {
+        const f = this.frames[i];
         const span = Math.max(f[END] - f[START], travel);
         const k = (t - f[START]) / span;
-        const x0 = nodeX(f[FROM]), x1 = nodeX(f[TO]);
-        const lane = f[FROM] < f[TO] ? -9 : 9;  // device-to-gateway above the line, back below it
-        if (k <= 1) {
-          const x = x0 + (x1 - x0) * (f[OK] ? k : Math.min(k, 0.65));
-          const w = 6 + (12 * f[PSDU]) / 127;
-          g.globalAlpha = f[OK] ? 1 : Math.max(0.25, 1 - k);
-          this.pill(g, x - w / 2, y + lane - 3.5, w, 7, f[ACK] ? null : series, series);
-          g.globalAlpha = 1;
+        const forward = f[FROM] < f[TO];
+        const size = unit * (0.35 + (0.55 * f[PSDU]) / 127);
+        const lane = forward ? -unit * 0.75 : unit * 0.75;
+        const px = x(f[FROM]) + (x(f[TO]) - x(f[FROM])) * (f[OK] ? Math.min(k, 1) : Math.min(k, 0.6));
+        if (f[OK] && k <= 1) {
+          g.fillStyle = color;
+          g.fillRect(px - size / 2, y + lane - size / 2, size, size);
         } else if (!f[OK]) {
-          const fade = 1 - (t - f[START] - span) / (LOST_FADE_MS * speed);
-          if (fade > 0) this.cross(g, x0 + (x1 - x0) * 0.65, y + lane, colors.lost, fade);
+          const fall = Math.max(0, (t - f[START] - 0.6 * span) / (LOST_MS * speed));
+          if (fall >= 1) continue;
+          g.globalAlpha = 1 - fall;
+          g.fillStyle = bad;
+          g.fillRect(px - size / 2, y + lane - size / 2 + fall * unit * 1.6, size, size);
+          g.globalAlpha = 1;
         }
       }
     }
 
-    pill(g, x, y, w, h, fill, stroke) {
-      g.beginPath(); g.roundRect(x, y, w, h, h / 2);
-      if (fill) { g.fillStyle = fill; g.fill(); } else { g.strokeStyle = stroke; g.lineWidth = 1.5; g.stroke(); }
-    }
-
-    cross(g, x, y, color, alpha) {
-      g.globalAlpha = alpha; g.strokeStyle = color; g.lineWidth = 2;
-      g.beginPath(); g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y + 4); g.moveTo(x + 4, y - 4); g.lineTo(x - 4, y + 4); g.stroke();
-      g.globalAlpha = 1;
-    }
-
-    drawNodes(g, t, hops, nodeX, y, W, colors, series) {
-      const p = this.run.phases.find((x) => x.kind === "cpu" && x.start <= t && t < x.end);
-      const busyNode = p ? (p.who === "device" ? 0 : hops) : -1;
-      const short = W < 520;
-      g.font = `12px ${getComputedStyle(document.body).fontFamily}`;
-      g.textAlign = "center"; g.textBaseline = "top";
+    drawNodes(g, t, hops, x, y, unit) {
+      const ink = css("--ink"), bg = css("--bg"), color = css(this.side.color);
+      const busy = this.run && this.run.phases.find((p) => p.kind === "cpu" && p.start <= t && t < p.end);
+      g.textAlign = "center";
+      g.textBaseline = "top";
+      g.font = `600 ${0.8 * unit}px ${getComputedStyle(document.body).fontFamily}`;
       for (let i = 0; i <= hops; i++) {
-        const x = nodeX(i), end = i === 0 || i === hops;
-        if (i === busyNode) {
-          const pulse = 15 + 3 * Math.sin(performance.now() / 120);
-          g.strokeStyle = series; g.lineWidth = 2;
-          g.beginPath(); g.arc(x, y, pulse, 0, 2 * Math.PI); g.stroke();
+        const end = i === 0 || i === hops, w = end ? 2.1 * unit : 0.8 * unit, h = end ? 1.9 * unit : 0.8 * unit;
+        if (busy && i === (busy.who === "device" ? 0 : hops)) {
+          g.strokeStyle = color;
+          g.lineWidth = 3;
+          g.beginPath(); g.arc(x(i), y, 1.65 * unit + 0.15 * unit * Math.sin(performance.now() / 110), 0, 2 * Math.PI); g.stroke();
         }
-        g.fillStyle = colors.panel; g.strokeStyle = colors.ink; g.lineWidth = 1.5;
-        g.beginPath();
-        if (end) g.roundRect(x - 11, y - 8, 22, 16, 4); else g.arc(x, y, 6, 0, 2 * Math.PI);
-        g.fill(); g.stroke();
-        if (end) {  // antenna
-          g.beginPath(); g.moveTo(x + 6, y - 8); g.lineTo(x + 6, y - 16); g.stroke();
-          g.beginPath(); g.arc(x + 6, y - 17, 1.8, 0, 2 * Math.PI); g.fillStyle = colors.ink; g.fill();
-        }
-        const label = i === 0 ? "Device" : i === hops ? "Gateway" : short ? `R${i}` : `Relay ${i}`;
-        g.fillStyle = end ? colors.ink : colors.muted;
-        g.fillText(label, x, y + 20);
+        g.fillStyle = end ? ink : bg;
+        g.strokeStyle = ink;
+        g.lineWidth = 2;
+        g.beginPath(); g.roundRect(x(i) - w / 2, y - h / 2, w, h, end ? 0.3 * unit : w / 2); g.fill(); g.stroke();
+        if (end) this.drawGlyph(g, x(i), y, unit, i === 0, bg);
+        g.fillStyle = end ? ink : css("--muted");
+        if (end || hops <= 3) g.fillText(i === 0 ? "Sensor" : i === hops ? "Gateway" : "Relay", x(i), y + 1.35 * unit);
       }
     }
 
-    drawTimeline(g, t, maxTotal, W, H, colors, series) {
-      const x0 = PAD - 20, span = W - 2 * (PAD - 20), top = H - BAR_H - 6;
-      const sx = (ms) => x0 + (span * ms) / maxTotal;
-      g.fillStyle = colors.track; g.fillRect(x0, top, span, BAR_H);
-      g.font = `11px ${getComputedStyle(document.body).fontFamily}`;
-      g.textBaseline = "bottom"; g.textAlign = "center";
-      for (const p of this.run.phases) {
-        const a = sx(p.start), w = Math.max(1.5, sx(p.end) - a);
-        g.fillStyle = p.kind === "cpu" ? colors.ink : series;
-        g.globalAlpha = p.kind === "cpu" ? 1 : t >= p.start ? 0.95 : 0.35;
-        g.fillRect(a, top, w, BAR_H);
-        g.globalAlpha = 1;
-        if (p.kind === "net" && w > 26) { g.fillStyle = colors.muted; g.fillText(`F${p.flight + 1}`, a + w / 2, top - 2); }
+    /** A thermometer on the sensor, radio waves on the gateway. */
+    drawGlyph(g, cx, cy, unit, sensor, color) {
+      g.strokeStyle = color;
+      g.lineWidth = Math.max(1.5, 0.14 * unit);
+      g.lineCap = "round";
+      g.beginPath();
+      if (sensor) {
+        g.moveTo(cx, cy - 0.5 * unit); g.lineTo(cx, cy + 0.2 * unit);
+        g.stroke();
+        g.beginPath(); g.arc(cx, cy + 0.38 * unit, 0.2 * unit, 0, 2 * Math.PI); g.stroke();
+      } else {
+        for (const r of [0.25, 0.55]) {
+          g.beginPath(); g.arc(cx, cy + 0.32 * unit, r * unit, 1.2 * Math.PI, 1.8 * Math.PI); g.stroke();
+        }
+        g.beginPath(); g.arc(cx, cy + 0.34 * unit, 0.04 * unit, 0, 2 * Math.PI); g.stroke();
       }
-      for (const r of this.run.retries) {
-        g.fillStyle = colors.lost; g.globalAlpha = 0.35;
-        g.fillRect(sx(r[0]), top, Math.max(1.5, sx(r[1]) - sx(r[0])), BAR_H);
-        g.globalAlpha = 1;
-      }
-      const px = sx(Math.min(t, this.total));
-      g.fillStyle = colors.ink; g.fillRect(px - 1, top - 4, 2, BAR_H + 8);
     }
   }
 
-  PQ.Race = class {
-    constructor(laneEls, onTick) {
-      this.lanes = laneEls.map((el) => new Lane(el));
-      this.onTick = onTick;
-      this.t = 0; this.playing = false; this.speedMode = "fit";
-      this.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      this.colors = null;
-      const refresh = () => { this.colors = null; this.render(); };
-      matchMedia("(prefers-color-scheme: dark)").addEventListener("change", refresh);
-      this.themeObserver = new MutationObserver(refresh);
-      this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-      this.resizeObserver = new ResizeObserver(() => this.render());
-      laneEls.forEach((el) => this.resizeObserver.observe(el));
-      this.loop = this.loop.bind(this);
+  /** Verdict sentence for two finished runs; every number comes from the runs themselves. */
+  const verdictFor = (today, safe) => {
+    const a = today.result, b = safe.result;
+    if (!a.success || !b.success) {
+      const who = !a.success && !b.success ? "Both locks" : !b.success ? "The quantum-safe lock" : "Today's lock";
+      return `<b>${who} gave up</b>: too many packets were lost. Try a clearer signal or a shorter distance.`;
     }
-
-    get maxTotal() { return Math.max(1, ...this.lanes.map((l) => l.total || 0)); }
-    get speed() { return this.speedMode === "fit" ? this.maxTotal / FIT_SCREEN_MS : Number(this.speedMode); }
-
-    load(runs) {
-      this.playing = false;
-      cancelAnimationFrame(this.raf);
-      runs.forEach((run, i) => this.lanes[i].load(run));
-      this.seek(this.reduced ? this.maxTotal : 0);
-      if (!this.reduced) this.play();
+    const ratio = b.total_ms / a.total_ms;
+    if (ratio < 1) {
+      return "This time <b>today's lock was slower</b>: it lost a whole message and had to wait to send it again. Press Run again to see the usual picture.";
     }
+    const times = (v) => `${v >= 10 ? v.toFixed(0) : v.toFixed(1)}×`;
+    return `Quantum-safe took <b class="c-safe">${times(ratio)} longer</b> (${PQ.fmtMs(b.total_ms)} against ${PQ.fmtMs(a.total_ms)}) and needed <b class="c-safe">${times(b.frames / a.frames)} more radio packets</b>. In return, it is built to resist a quantum computer.`;
+  };
 
-    palette() {
-      if (!this.colors) {
-        this.colors = Object.fromEntries(["classical", "pqc", "hybrid", "lost", "ink", "muted", "rule", "track", "panel"]
-          .map((k) => [k, resolve(`--${k}`)]));
+  PQ.createRace = (data, api) => {
+    const $ = (id) => document.getElementById(id);
+    const lanes = SIDES.map((side) => new Lane($("lanes"), side));
+    const choice = { level: 0, distance: Math.min(1, data.distances.length - 1), signal: Math.min(1, data.signals.length - 1) };
+    let runs = null, t = 0, playing = false, loading = false, raf = 0, last = 0, token = 0;
+
+    const maxTotal = () => Math.max(1, ...lanes.map((l) => (l.run ? l.total : 0)));
+    const speed = () => maxTotal() / SCREEN_MS;
+    const hops = () => data.distances[choice.distance].hops;
+
+    function render() {
+      const box = lanes[0].wall;
+      const count = runs ? Math.max(...runs.map((r) => r.result.frames)) : 1;
+      const cell = cellSize(count, box.clientWidth, box.clientHeight);
+      for (const lane of lanes) {
+        lane.drawTrack(t, speed(), runs ? lane.run.request.hops : hops());
+        lane.drawWall(t, cell);
+        if (lane.run) lane.text(t);
       }
-      return this.colors;
     }
 
-    render() {
-      if (!this.lanes[0].run) return;
-      const colors = this.palette();
-      for (const lane of this.lanes) { lane.draw(this.t, this.maxTotal, this.speed, colors); lane.stats(this.t); }
-      this.onTick(this.t, this.maxTotal, this.playing);
+    function controls() {
+      $("go").disabled = loading;
+      $("go").textContent = loading ? "Making keys…" : runs ? "Run again" : "Start race";
+      $("player").hidden = !runs;
+      $("pause").textContent = playing ? "Pause" : t >= maxTotal() ? "Replay" : "Resume";
+      const s = speed();
+      $("slow").textContent = s < 0.9 ? `Shown ${(1 / s).toFixed(1)}× slower than real life`
+        : s > 1.1 ? `Shown ${s.toFixed(1)}× faster than real life` : "Shown at real speed";
     }
 
-    seek(t) { this.t = Math.max(0, Math.min(t, this.maxTotal)); this.render(); }
-    setSpeed(mode) { this.speedMode = mode; this.render(); }
-    pause() { this.playing = false; cancelAnimationFrame(this.raf); this.render(); }
-
-    play() {
-      if (this.t >= this.maxTotal) this.t = 0;
-      if (this.playing) return;  // one animation loop at a time
-      this.playing = true; this.last = performance.now();
-      cancelAnimationFrame(this.raf);
-      this.raf = requestAnimationFrame(this.loop);
+    function finish() {
+      playing = false;
+      $("race-verdict").innerHTML = verdictFor(...runs);
+      controls();
     }
 
-    loop(now) {
-      if (!this.playing) return;
-      this.t = Math.min(this.maxTotal, this.t + (now - this.last) * this.speed);
-      this.last = now;
-      if (this.t >= this.maxTotal) this.playing = false;
-      this.render();
-      if (this.playing) this.raf = requestAnimationFrame(this.loop);
+    function step(now) {
+      if (!playing) return;
+      t = Math.min(maxTotal(), t + Math.max(0, now - last) * speed());
+      last = now;
+      render();
+      if (t >= maxTotal()) finish(); else raf = requestAnimationFrame(step);
     }
+
+    function play() {
+      cancelAnimationFrame(raf);
+      if (t >= maxTotal()) t = 0;
+      playing = true;
+      last = performance.now();
+      controls();
+      raf = requestAnimationFrame(step);
+    }
+
+    function pause() {
+      playing = false;
+      cancelAnimationFrame(raf);
+      controls();
+      render();
+    }
+
+    async function start() {
+      const mine = ++token;
+      const level = data.levels[choice.level];
+      const net = { hops: hops(), loss: data.signals[choice.signal].loss, seed: 1 + Math.floor(Math.random() * 1e6) };
+      if (playing) pause();
+      loading = true;
+      controls();
+      try {
+        const next = await Promise.all([level.today, level.safe].map((s) => api.run(s, net)));
+        if (mine !== token) return;  // a newer choice was made while waiting
+        runs = next;
+        runs.forEach((run, i) => lanes[i].load(run));
+        t = 0;
+        loading = false;
+        $("race-verdict").textContent = data.live
+          ? "Both locks just made real keys on this computer. Watch the two walls of packets grow."
+          : "A recorded run of both locks. Watch the two walls of packets grow.";
+        play();
+      } catch (e) {
+        if (mine !== token) return;
+        loading = false;
+        runs = null;
+        lanes.forEach((lane) => lane.reset());
+        t = 0;
+        $("race-verdict").textContent = `Could not run the race: ${e.message}. Check that the live server is still running (start_demo.bat).`;
+        controls();
+        render();
+      }
+    }
+
+    const pick = (id, key, names) => PQ.segmented($(id), names, choice[key], (i) => {
+      choice[key] = i;
+      if (runs || loading) start(); else render();  // after the first race, every change replays at once
+    });
+    pick("r-level", "level", data.levels.map((l) => ({ 1: "Standard", 3: "Strong", 5: "Maximum" })[l.level]));
+    pick("r-distance", "distance", data.distances.map((d) => d.name));
+    pick("r-signal", "signal", data.signals.map((s) => s.name));
+    $("go").addEventListener("click", start);
+    $("pause").addEventListener("click", () => (playing ? pause() : play()));
+    new ResizeObserver(() => render()).observe($("lanes"));
+    controls();
+
+    return {
+      enter: render,
+      leave() { if (playing) pause(); },
+      /** "Next" first starts the race, then jumps to the result, then lets the presentation move on. */
+      advance() {
+        if (loading) return true;
+        if (!runs) { start(); return true; }
+        if (t < maxTotal()) { cancelAnimationFrame(raf); t = maxTotal(); render(); finish(); return true; }
+        return false;
+      },
+    };
   };
 }

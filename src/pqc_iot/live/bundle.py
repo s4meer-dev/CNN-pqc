@@ -15,13 +15,16 @@ import pandas as pd
 
 from pqc_iot.benchmark.plots import representative_profile
 from pqc_iot.benchmark.report import L1_CLASSICAL, L1_PQC
+from pqc_iot.live.keys import LEVELS, make_keys
 from pqc_iot.live.session import MAX_HOPS, MAX_LOSS, PAYLOAD_SIZES, LiveRequest, run_session
 
 log = logging.getLogger(__name__)
 
-PRESET_NETWORKS = ({"name": "1 hop, clean radio", "hops": 1, "loss": 0.0},
-                   {"name": "3 hops, 2% loss", "hops": 3, "loss": 0.02},
-                   {"name": "3 hops, 10% loss", "hops": 3, "loss": 0.10})
+# The plain-language choices offered on the presentation page (and pre-recorded for the static copy).
+DISTANCES = ({"name": "Next room", "hops": 1}, {"name": "Across the building", "hops": 3},
+             {"name": "Far away", "hops": 6})
+SIGNALS = ({"name": "Clear", "loss": 0.0}, {"name": "Normal", "loss": 0.02}, {"name": "Noisy", "loss": 0.10})
+PRESET_NETWORKS = tuple({"hops": d["hops"], "loss": s["loss"]} for d in DISTANCES for s in SIGNALS)
 PRESET_PAYLOAD = 64
 PRESET_SEED = 1
 
@@ -79,16 +82,23 @@ def load_results(root: Path) -> dict:
         "focus_profile": representative_profile(frames["connection"]),
         **{key: _records(df, _COLUMNS[key]) for key, df in frames.items()},
         "limits": {"payloads": list(PAYLOAD_SIZES), "max_hops": MAX_HOPS, "max_loss": MAX_LOSS},
-        "networks": list(PRESET_NETWORKS),
+        "distances": list(DISTANCES),
+        "signals": list(SIGNALS),
+        "levels": [{"level": level, "today": today, "safe": safe} for level, (today, safe) in LEVELS.items()],
     }
 
 
-def build_presets(suites: list[str], backend: str = "auto") -> list[dict]:
-    """Pre-run every suite on every preset network, for the static (no-server) version of the page."""
+def build_presets(backend: str = "auto") -> list[dict]:
+    """Pre-run every raced suite on every preset network, for the static (no-server) version of the page."""
     runs = []
     for net in PRESET_NETWORKS:
-        for suite in suites:
+        for suite in (name for pair in LEVELS.values() for name in pair):
             req = LiveRequest(suite, PRESET_PAYLOAD, net["hops"], net["loss"], PRESET_SEED)
             runs.append(run_session(req, backend))
-            log.info("  preset %-34s %s", suite, net["name"])
+            log.info("  preset %-34s %d hop(s), %.0f%% loss", suite, net["hops"], net["loss"] * 100)
     return runs
+
+
+def build_keys(backend: str = "auto") -> list[dict]:
+    """One recorded set of real keys per security level, for the static version of the page."""
+    return [make_keys(level, backend) for level in LEVELS]

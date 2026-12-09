@@ -1,8 +1,9 @@
 """A tiny local web server for the live view:  python -m pqc_iot live
 
-    GET /              the page (index.html, app.css, *.js from ./static, by fixed whitelist)
+    GET /              the presentation (index.html) and results.html, from ./static by fixed whitelist
     GET /api/results   the study's results (data/processed) as JSON
     GET /api/run?suite=..&payload=..&hops=..&loss=..&seed=..   one live session (real crypto + traced radio)
+    GET /api/keys?level=1|3|5   freshly made public keys and signatures, today's vs post-quantum
 
 It listens on 127.0.0.1 only and needs no dependencies beyond the standard library.
 """
@@ -14,19 +15,21 @@ import json
 import logging
 import shutil
 import threading
+from collections.abc import Callable
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from pqc_iot.live.bundle import build_presets, load_results
+from pqc_iot.live.bundle import build_keys, build_presets, load_results
+from pqc_iot.live.keys import make_keys
 from pqc_iot.live.session import LiveRequest, run_session
 
 log = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).parent / "static"
-STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.css": "app.css", "/race.js": "race.js",
-                "/charts.js": "charts.js", "/app.js": "app.js"}
+STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/results.html": "results.html"} | {
+    f"/{name}": name for name in ("story.css", "story.js", "race.js", "scenes.js", "app.css", "app.js", "charts.js")}
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
                  ".js": "text/javascript; charset=utf-8", ".json": "application/json"}
 MAX_QUERY_CHARS = 300
@@ -47,6 +50,12 @@ def parse_run_query(query: str) -> LiveRequest:
                            seed=int(params.get("seed", 1)))
     except (TypeError, OverflowError) as exc:
         raise ValueError(str(exc)) from None
+
+
+def parse_keys_query(query: str) -> int:
+    if len(query) > MAX_QUERY_CHARS:
+        raise ValueError("query too long")
+    return int(parse_qs(query).get("level", ["1"])[-1])
 
 
 def is_loopback(host: str) -> bool:
@@ -89,21 +98,23 @@ def make_handler(results: dict, backend: str, allowed_hosts: frozenset[str] | No
             if url.path == "/api/results":
                 self._send(HTTPStatus.OK, payload, CONTENT_TYPES[".json"])
             elif url.path == "/api/run":
-                self._run(url.query)
+                self._live(lambda: run_session(parse_run_query(url.query), backend))
+            elif url.path == "/api/keys":
+                self._live(lambda: make_keys(parse_keys_query(url.query), backend))
             elif url.path in STATIC_FILES:
                 path = STATIC_DIR / STATIC_FILES[url.path]
                 self._send(HTTPStatus.OK, path.read_bytes(), CONTENT_TYPES[path.suffix])
             else:
                 self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
-        def _run(self, query: str) -> None:
+        def _live(self, work: Callable[[], dict]) -> None:
+            """Run one piece of real crypto, one at a time, and answer with its result or a readable error."""
             try:
-                req = parse_run_query(query)
                 if not _RUN_LOCK.acquire(timeout=RUN_WAIT_SECONDS):
                     self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "busy with another run, try again"})
                     return
                 try:
-                    data = run_session(req, backend)
+                    data = work()
                 finally:
                     _RUN_LOCK.release()
             except (ValueError, KeyError) as exc:
@@ -138,6 +149,6 @@ def export_site(root: Path, out: Path, backend: str) -> Path:
     for name in sorted(set(STATIC_FILES.values())):
         shutil.copyfile(STATIC_DIR / name, out / name)
     (out / "results.json").write_text(json.dumps({**results, "live": False}), encoding="utf-8")
-    presets = build_presets(results["suites"], backend)
-    (out / "presets.json").write_text(json.dumps(presets), encoding="utf-8")
+    (out / "presets.json").write_text(json.dumps(build_presets(backend), separators=(",", ":")), encoding="utf-8")
+    (out / "keys.json").write_text(json.dumps(build_keys(backend)), encoding="utf-8")
     return out / "index.html"

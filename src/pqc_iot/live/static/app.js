@@ -1,4 +1,4 @@
-/* Page wiring: load the study's results, run races, and draw every section from the data. */
+/* The "all results" page: load the study's results and draw every section from the data. */
 {
   const PQ = window.PQ;
   const { esc, fam, fmtMs } = PQ;
@@ -9,8 +9,7 @@
     verify: "Verify peer signature", kem_encaps: "Encapsulate (key share)", kem_decaps: "Decapsulate (key share)",
     kdf_aead: "Session key and AES-GCM" };
   const PART_TONES = { signature: 92, certificate: 68, "key-share public key": 44, "key-share ciphertext": 44 };
-  const CUSTOM = "custom";
-  const state = { data: null, presets: null, race: null, runs: [], obs: [] };
+  const state = { data: null, runs: [], obs: [] };
 
   const fmtBytes = (b) => `${Math.round(b).toLocaleString()} B`;
   const fmtSec = (ms) => (ms == null ? "no data" : fmtMs(ms));
@@ -30,116 +29,40 @@
       state.data = await getJson("api/results");
     } catch {
       try {
-        [state.data, state.presets] = await Promise.all([getJson("results.json"), getJson("presets.json")]);
+        state.data = await getJson("results.json");
       } catch {
         $("source").textContent = "Could not load the results. Start the page with: python -m pqc_iot live";
         return;
       }
     }
-    document.body.classList.toggle("is-live", !!state.data.live);
     setup();
   }
 
   function setup() {
-    const d = state.data;
-    const env = d.env;
+    const env = state.data.env;
     $("source").textContent = `Measured ${env.timestamp_utc.slice(0, 10)} on ${env.cpu}, post-quantum backend ${env.pqc_backend}`;
     $("env").textContent = `${env.os}; Python ${env.python}; ${env.openssl}` +
       `${env.liboqs ? `; liboqs ${env.liboqs}` : ""}; full study run ${env.runtime_seconds} s.`;
-    fillControls();
     keyFigures();
     sizes();
     compute();
     connection();
     lossSweep();
     tiers();
-    state.race = new PQ.Race([$("lane-0"), $("lane-1")], onTick);
-    wirePlayer();
-    runRace();
+    loadMessages();
   }
 
-  function fillControls() {
-    const d = state.data;
-    const opts = (items) => items.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("");
-    for (const id of ["suite-a", "suite-b"]) $(id).innerHTML = opts(d.suites.map((s) => [s, s]));
-    $("suite-a").value = d.pair[0];
-    $("suite-b").value = d.pair[1];
-    const nets = d.networks.map((n, i) => [String(i), n.name]);
-    $("network").innerHTML = opts(d.live ? [...nets, [CUSTOM, "Custom"]] : nets);
-    const focus = d.connection.find((r) => r.profile === d.focus_profile);
-    const match = d.networks.findIndex((n) => focus && n.hops === focus.hops && Math.abs(n.loss - focus.frame_loss) < 1e-9);
-    $("network").value = String(Math.max(0, match));
-    $("payload").innerHTML = opts(d.limits.payloads.map((p) => [p, `${p} bytes`]));
-    $("hops").max = d.limits.max_hops;
-    $("loss").max = Math.round(d.limits.max_loss * 100);
-    syncNetwork();
-    $("network").addEventListener("change", syncNetwork);
-    for (const id of ["hops", "loss"]) $(id).addEventListener("input", () => { $("network").value = CUSTOM; });
-    $("controls").addEventListener("submit", (e) => { e.preventDefault(); runRace(); });
-  }
-
-  function syncNetwork() {
-    const n = state.data.networks[Number($("network").value)];
-    if (!n) return;
-    $("hops").value = n.hops;
-    $("loss").value = Math.round(n.loss * 100);
-  }
-
-  function request() {
-    const custom = $("network").value === CUSTOM;
-    const n = state.data.networks[Number($("network").value)] || {};
-    return {
-      suites: [$("suite-a").value, $("suite-b").value],
-      hops: custom ? Number($("hops").value) : n.hops,
-      loss: custom ? Number($("loss").value) / 100 : n.loss,
-      payload: state.data.live ? Number($("payload").value) : 64,
-      seed: state.data.live ? Number($("seed").value) : 1,
-    };
-  }
-
-  async function runRace() {
-    const req = request();
-    const err = $("error");
-    err.hidden = true;
-    $("run").disabled = true;
+  /** One run of each side of the headline pair, to show what the three messages carry. */
+  async function loadMessages() {
+    const pair = state.data.pair;
     try {
-      state.runs = state.data.live ? await Promise.all(req.suites.map((s) => getJson(`api/run?${new URLSearchParams(
-        { suite: s, hops: req.hops, loss: req.loss, payload: req.payload, seed: req.seed })}`)))
-        : req.suites.map((s) => findPreset(s, req));
-      state.race.load(state.runs);
-      modeLine(state.runs[0].backend);
+      state.runs = state.data.live
+        ? await Promise.all(pair.map((s) => getJson(`api/run?${new URLSearchParams({ suite: s })}`)))
+        : await getJson("presets.json").then((all) => pair.map((s) => all.find((p) => p.suite.name === s)));
       inside();
     } catch (e) {
-      err.textContent = e.message;
-      err.hidden = false;
-    } finally {
-      $("run").disabled = false;
+      $("inside").textContent = `Could not load the message breakdown: ${e.message}`;
     }
-  }
-
-  function modeLine(backend) {
-    $("mode").innerHTML = state.data.live
-      ? `<b>Live</b>: each Run does real key exchange and signing on this computer (${esc(backend)}); the radio comes from the seeded simulator.`
-      : `<b>Recorded</b>: these runs were made with the study's code (${esc(backend)}). Run <code>python -m pqc_iot live</code> to try any setting.`;
-  }
-
-  function findPreset(suite, req) {
-    const run = state.presets.find((p) => p.suite.name === suite && p.request.hops === req.hops &&
-      Math.abs(p.request.loss - req.loss) < 1e-9);
-    if (!run) throw new Error(`No recorded run for ${suite} on this network.`);
-    return run;
-  }
-
-  function onTick(t, max, playing) {
-    $("scrub").value = String(Math.round((1000 * t) / max));
-    $("clock").textContent = `${fmtMs(t)} of ${fmtMs(max)}`;
-    $("play").textContent = playing ? "Pause" : t >= max ? "Replay" : "Play";
-  }
-
-  function wirePlayer() {
-    $("play").addEventListener("click", () => (state.race.playing ? state.race.pause() : state.race.play()));
-    $("scrub").addEventListener("input", (e) => { state.race.pause(); state.race.seek((e.target.value / 1000) * state.race.maxTotal); });
-    $("speed").addEventListener("change", (e) => state.race.setSpeed(e.target.value));
   }
 
   function keyFigures() {

@@ -10,6 +10,7 @@ import pytest
 
 from pqc_iot.live import LiveRequest, run_session
 from pqc_iot.live.bundle import PRESET_NETWORKS, ResultsMissing, load_results
+from pqc_iot.live.keys import LEVELS, make_keys
 from pqc_iot.live.server import STATIC_FILES, export_site, make_handler, parse_run_query
 from pqc_iot.live.session import _timeline
 from pqc_iot.network_sim import Trace
@@ -105,7 +106,7 @@ def _get(url):
 
 def test_server_serves_page_results_and_live_runs(server):
     status, ctype, body = _get(server + "/")
-    assert status == 200 and ctype.startswith("text/html") and b"Race two handshakes" in body
+    assert status == 200 and ctype.startswith("text/html") and b"quantum" in body
     for path in STATIC_FILES:
         assert _get(server + path)[0] == 200
     status, _, body = _get(server + "/api/results")
@@ -115,7 +116,8 @@ def test_server_serves_page_results_and_live_runs(server):
 
 
 @pytest.mark.parametrize("path,code", [("/api/run?suite=ROT13+%2F+ROT13", 400), ("/api/run?suite=X25519+%2F+Ed25519&hops=99", 400),
-                                       ("/../pyproject.toml", 404), ("/static/app.js", 404), ("/nope", 404)])
+                                       ("/../pyproject.toml", 404), ("/static/app.js", 404), ("/nope", 404),
+                                       ("/api/keys?level=2", 400), ("/api/keys?level=x", 400)])
 def test_server_rejects_bad_input_and_unknown_paths(server, path, code):
     status, ctype, body = _get(server + path)
     assert status == code and ctype == "application/json" and "error" in json.loads(body)
@@ -124,10 +126,12 @@ def test_server_rejects_bad_input_and_unknown_paths(server, path, code):
 def test_static_export_is_self_contained(study, tmp_path):
     page = export_site(study, tmp_path / "site", "auto")
     site = page.parent
-    assert {p.name for p in site.iterdir()} == {*STATIC_FILES.values(), "results.json", "presets.json"}
+    assert {p.name for p in site.iterdir()} == {*STATIC_FILES.values(), "results.json", "presets.json", "keys.json"}
     presets = json.loads((site / "presets.json").read_text(encoding="utf-8"))
-    suites = json.loads((site / "results.json").read_text(encoding="utf-8"))["suites"]
-    assert len(presets) == len(suites) * len(PRESET_NETWORKS)
+    raced = [name for pair in LEVELS.values() for name in pair]
+    assert len(presets) == len(raced) * len(PRESET_NETWORKS)
+    keys = json.loads((site / "keys.json").read_text(encoding="utf-8"))
+    assert [k["level"] for k in keys] == list(LEVELS)
     assert json.loads((site / "results.json").read_text(encoding="utf-8"))["live"] is False
 
 
@@ -157,3 +161,29 @@ def test_served_instance_blocks_foreign_host_headers(study):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_keys_are_freshly_made_public_material_only():
+    first, second = make_keys(1), make_keys(1)
+    safe = first["safe"]
+    assert (safe["public_key_bytes"], safe["signature_bytes"]) == (800, 2420)  # FIPS 203 / 204 sizes
+    assert first["today"]["public_key_bytes"] < safe["public_key_bytes"]
+    for side in (first["today"], safe):
+        # the exact field list is the guarantee that no secret key ever leaves the server
+        assert set(side) == {"suite", "public_key_hex", "signature_hex", "public_key_bytes", "signature_bytes",
+                             "keygen_ms", "sign_ms"}
+        assert len(side["public_key_hex"]) == 2 * side["public_key_bytes"]
+        assert len(side["signature_hex"]) == 2 * side["signature_bytes"]
+        assert side["keygen_ms"] > 0 and side["sign_ms"] > 0
+    assert first["safe"]["public_key_hex"] != second["safe"]["public_key_hex"]
+
+
+def test_keys_reject_unknown_levels():
+    with pytest.raises(ValueError):
+        make_keys(2)
+
+
+def test_server_makes_keys_on_request(server):
+    status, _, body = _get(server + "/api/keys?level=3")
+    data = json.loads(body)
+    assert status == 200 and data["level"] == 3 and data["safe"]["suite"] == "ML-KEM-768 / ML-DSA-65"
